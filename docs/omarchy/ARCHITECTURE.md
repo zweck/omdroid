@@ -112,15 +112,16 @@ flavour ships — `rootfs.bin` for `omdroid`, `rootfs-agent.bin` for `tensorfold
 activity) — and the launchers read the name from `BuildConfig.GUEST_IMAGE_ASSET`,
 with `GUEST_IMAGE_REQUIRED_BYTES` as the matching free-space precheck.
 `AssetExtractor` sniffs zstd/gzip from the stream and returns the asset's
-sha256 as it extracts. Each tree's `.extraction_complete` then records which
-image produced it (`versionCode`, `asset`, `sha256`): a launch on the same
-version skips without hashing, a new `versionCode` hashes the asset once and
-skips only if the digest matches, and a changed image re-extracts over the
-existing tree — system files are replaced, while under the guest home
-`home/omarchy/` a file that is already there wins, so the user's configs,
-chats and models survive an image update and the image's new defaults still
-arrive. Both images share the same overlay files, so an APK update reaches
-either guest through the same `GuestOverlay` cold-start sync.
+sha256 as it extracts. A completed first extraction records that image in
+`.extraction_complete` (`versionCode`, `asset`, `sha256`). Production calls the
+first-install entry point, which refuses every existing marker before opening
+an asset. Existing roots are selected and validated through `GuestRuntimeAccess`;
+a runtime change uses the signed sibling-copy migration, and managed desktop
+or overlay changes use their existing update paths. The image stamp is provenance,
+not permission to overwrite an installed guest on an APK-version change. The
+legacy prefix retains guest roots; host binaries update in a separate versioned
+directory. Both flavors share this policy, and interrupted first extractions
+retry while excluding model writers, migration and reset.
 
 ## Milestones
 

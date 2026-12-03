@@ -1,0 +1,201 @@
+{
+  "format": 1,
+  "lock_sha256": "a1fbead688345e3a8b2c551883bd9e6988b5af6c2c13a88a7958a32bf5ec822c",
+  "packager_sha256": "a1f75b1bad26d25c8e10f3c3e0a0c89db963e7827149bfa4d8b5149fbbfe18bf",
+  "patchelf_version": "patchelf 0.19.3",
+  "packages": [
+    {
+      "package": "bash",
+      "version": "5.3.20",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/b/bash/bash_5.3.20_aarch64.deb",
+      "sha256": "26b5b3ab5b0ac0e3b372ac1e7ddd89270519c1eb25b88fe4175485c2de8086b2"
+    },
+    {
+      "package": "libandroid-shmem",
+      "version": "0.7",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/liba/libandroid-shmem/libandroid-shmem_0.7_aarch64.deb",
+      "sha256": "0da3a24d558b93c92bcf8d611e0826a99ff96e396b148e6cdf33b47c47c57ff6"
+    },
+    {
+      "package": "libandroid-support",
+      "version": "29-1",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/liba/libandroid-support/libandroid-support_29-1_aarch64.deb",
+      "sha256": "f2f145d6135ad4843ac9670153be3e3944dc1e6f1736d46d2306c28f2b86f517"
+    },
+    {
+      "package": "libiconv",
+      "version": "1.19.1",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libi/libiconv/libiconv_1.19.1_aarch64.deb",
+      "sha256": "a1c6323eff4f660e16ae6f5832356444b3269c19a4f61146355a49e7c4be5ed1"
+    },
+    {
+      "package": "libtalloc",
+      "version": "2.5.0",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libt/libtalloc/libtalloc_2.5.0_aarch64.deb",
+      "sha256": "556591f43bb773ad8777e1a29522640866a55f95dab71914418b94a8c58ad5a7"
+    },
+    {
+      "package": "ncurses",
+      "version": "6.6.20260307+really6.5.20250830",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/n/ncurses/ncurses_6.6.20260307+really6.5.20250830_aarch64.deb",
+      "sha256": "f44bbfdc3d42ec0217bffa978309390e59cea5a48a9a83226d4a496c42ad0b99"
+    },
+    {
+      "package": "proot",
+      "version": "5.1.107.102",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/p/proot/proot_5.1.107.102_aarch64.deb",
+      "sha256": "10a394b585c2fc2b2c8502544f4e5f1be581dc8bfff79e8ba62f16207423e030"
+    },
+    {
+      "package": "readline",
+      "version": "8.3.6",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/r/readline/readline_8.3.6_aarch64.deb",
+      "sha256": "616cc73009bc0223f61caed8dd09455714455aa5ea5e180126e2f69c4c775136"
+    }
+  ],
+  "files": [
+    {
+      "source": "bin/bash",
+      "file": "libbash.so",
+      "source_sha256": "0365ac23661e9b31a229d553eddbf7a9b68e6d1f0eef23aa7061b478acbce7df",
+      "sha256": "c20cd782f53ea03b52c21345d711d9bd43069d01b610025f05d3b20e0b3e02c4",
+      "needed": [
+        "libandroid-support.so",
+        "libreadline.so",
+        "libiconv.so",
+        "libdl.so",
+        "libc.so"
+      ]
+    },
+    {
+      "source": "bin/proot",
+      "file": "libproot.so",
+      "source_sha256": "4d2b3d094a4821e05dce570a81904f373d596d804375f79bf60471f8e404caf3",
+      "sha256": "64d90406801bb3564cf3b196dc574203bf9833c15a2480bb2a11e9ef9eb9bb35",
+      "needed": [
+        "libtalloc.so",
+        "libandroid-shmem.so",
+        "libdl.so",
+        "libc.so"
+      ]
+    },
+    {
+      "source": "libexec/proot/loader",
+      "file": "libproot-loader.so",
+      "source_sha256": "be8635349125a2ad645269ac7c095db5cea104fa1bf03719cc5a9677e010e629",
+      "sha256": "be8635349125a2ad645269ac7c095db5cea104fa1bf03719cc5a9677e010e629",
+      "needed": []
+    },
+    {
+      "source": "lib/libandroid-support.so",
+      "file": "libandroid-support.so",
+      "source_sha256": "739cf829511d71dafd6c67fdbb70f3f0c6048642ea2e1967790ee961fde14430",
+      "sha256": "b85cf4366fa2f2babbba65919aaaeaddd9d06c8f760e94d926e1de473f975b76",
+      "needed": [
+        "libc.so"
+      ]
+    },
+    {
+      "source": "lib/libandroid-shmem.so",
+      "file": "libandroid-shmem.so",
+      "source_sha256": "84475798e07c8174dbbfaec70a827fdb02f19ffa69a589380c13e7507fd0e731",
+      "sha256": "428f148ee25677823bc01d0e49c49934fa9189dd34034d1b96ad73b6da08b5a5",
+      "needed": [
+        "liblog.so",
+        "libc.so"
+      ]
+    },
+    {
+      "source": "lib/libiconv.so",
+      "file": "libiconv.so",
+      "source_sha256": "540df15e445f9117ce757dedf54fefd93c4db34ecf2caf06ef1cb397ac6fc940",
+      "sha256": "a724d732f41a944e3ba62a6d2623b54a0dc91d5fa89ea0a00ffc249fac99708f",
+      "needed": [
+        "libc.so"
+      ]
+    },
+    {
+      "source": "lib/libncursesw.so.6",
+      "file": "libncursesw.so",
+      "source_sha256": "795f855f5a988d9e89116847b2c9aa03720cedbc02026259ca735be25398c4c5",
+      "sha256": "03b4008fe2793d45bb5764b9230510c482afb38a6aaa9830d4cdc631079a8f6b",
+      "needed": [
+        "libc.so"
+      ]
+    },
+    {
+      "source": "lib/libreadline.so.8",
+      "file": "libreadline.so",
+      "source_sha256": "7437d5e30e2a326f3000286295cb9ba30a2e45f9ca5a91feba9ec12d0f1a161d",
+      "sha256": "ce3b31a423d585da5e5d081300b92d04a9d4ba7182caf2990c62bcaef7c3c59d",
+      "needed": [
+        "libandroid-support.so",
+        "libncursesw.so",
+        "libc.so"
+      ]
+    },
+    {
+      "source": "lib/libtalloc.so.2",
+      "file": "libtalloc.so",
+      "source_sha256": "742b438c4d09e276985a61d44164c9de207b6d8cc268f3018cb3001961bcb309",
+      "sha256": "15ccde1b4357b9ced650c469a9275ceebd1da0ee7ccf4e96b197a17e552cf302",
+      "needed": [
+        "libc.so"
+      ]
+    }
+  ],
+  "source_builds": {
+    "proot": {
+      "lock_sha256": "20c5ce4938beea4a3a3546db5bbda74f381037ce7b32034248d9de27c869bc00",
+      "builder_sha256": "9685ec921a49876c0ff518ff400a44af46c9d235181453ede3cf38642a2bf90b",
+      "source": {
+        "format": 1,
+        "version": "5.1.107.102-omdroid.1",
+        "upstream_version": "5.1.107.102",
+        "commit": "52d65a4dc140ca554d241a1438ddd4f6b00c9813",
+        "url": "https://codeload.github.com/termux/proot/tar.gz/52d65a4dc140ca554d241a1438ddd4f6b00c9813",
+        "sha256": "895867fce973f050e51f09b949f8a995ce62f4a28be119c791ff0fef3b2cf2b0",
+        "source_date_epoch": 1793535288,
+        "ndk_version": "27.2.12479018",
+        "target": "aarch64-linux-android24",
+        "dependencies": [
+          "libtalloc",
+          "libandroid-shmem"
+        ],
+        "patches": [
+          {
+            "file": "patches/0001-proc-root-path.patch",
+            "sha256": "ab906b76439011963dcc23c519addb791fe51c1c896f7e48f917e6b61b1ff1f9"
+          },
+          {
+            "file": "patches/0002-chroot-guest-path.patch",
+            "sha256": "9a07b23d6c90b0748847766ffebe2d0bb8ecaf136899567b9a797af3c9be7004"
+          },
+          {
+            "file": "patches/0003-ashmem-string-declarations.patch",
+            "sha256": "7508ab6e850dc1c1e687421085e69a24e770b4caabd050cf52da667b95c73178"
+          }
+        ]
+      },
+      "dependencies": [
+        {
+          "package": "libandroid-shmem",
+          "version": "0.7",
+          "url": "https://packages.termux.dev/apt/termux-main/pool/main/liba/libandroid-shmem/libandroid-shmem_0.7_aarch64.deb",
+          "sha256": "0da3a24d558b93c92bcf8d611e0826a99ff96e396b148e6cdf33b47c47c57ff6"
+        },
+        {
+          "package": "libtalloc",
+          "version": "2.5.0",
+          "url": "https://packages.termux.dev/apt/termux-main/pool/main/libt/libtalloc/libtalloc_2.5.0_aarch64.deb",
+          "sha256": "556591f43bb773ad8777e1a29522640866a55f95dab71914418b94a8c58ad5a7"
+        }
+      ],
+      "compiler_sha256": "a871130d810536f7bb924c8aeaff57c66de27bed9b13d0ccafba25fdcc8bd02d",
+      "artifacts": {
+        "bin/proot": "4d2b3d094a4821e05dce570a81904f373d596d804375f79bf60471f8e404caf3",
+        "libexec/proot/loader": "be8635349125a2ad645269ac7c095db5cea104fa1bf03719cc5a9677e010e629"
+      }
+    }
+  }
+}

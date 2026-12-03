@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "source": "reference-installed.apk:assets/rootfs.bin",
+  "source_image_sha256": "8858891664812b479625aef453393971a0a74d577bf33f90bac59a7c5f0fb639",
+  "retired_unowned_files": {
+    "opt/omarchy-android/mesa/root/usr/lib/libgallium-26.3.0-devel.so": "22eb09518d18fae306b7f9b7b0260eb0c0b21316bfe2c2b0d95acd5858714d30"
+  }
+}

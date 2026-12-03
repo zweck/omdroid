@@ -91,6 +91,7 @@ class GuestGpuScriptsTest {
             "LIBGL_ALWAYS_SOFTWARE",
             "GALLIUM_DRIVER",
             "LIBGL_DRIVERS_PATH",
+            "GBM_BACKENDS_PATH",
             "AQ_NO_KMS_REQUIREMENT",
             "AQ_NO_MODIFIERS",
             "AQ_WAYLAND_REFRESH_MHZ",

@@ -11,15 +11,18 @@ Single Android APK (`com.phoshdroid.app`) that boots Omarchy -- Hyprland plus th
   - `SessionPrep.kt` — wipes the guest runtime dir and stale sockets before a session.
   - `DisplayGeometry.kt` — predicts the X root and the extra-key bar's bottom gap from the window.
   - `UiScale.kt` — resolves the integer scale from `auto`, `1` or `2`.
-  - `GuestOverlay.kt` — copies the APK's guest scripts into the extracted guest when the bytes differ.
+  - `GuestOverlay.kt` — copies the APK's guest scripts into the extracted guest when the bytes differ and repairs executable script modes.
+  - `GuestRuntimeCompatibility.kt` — checks the registered graphics cohort before desktop or native-overlay updates; old guests remain untouched on a mismatch.
+  - `HostRuntimeUpdate.kt` — verifies and stages the versioned host prefix separately from the legacy prefix containing user guests.
+  - `GuestRootUpdate.kt` — staged-copy/rollback machinery. `GuestUpdateBundle.kt` verifies migration inputs; `GuestPackageTransaction.kt` runs the signed upgrade on a clone. `GuestRuntimeAccess` selects the root for every app accessor, with a restart boundary for legacy document descriptors and a foreground update service. RC3 Android checks pass for the full signed transaction, migrated boot/relaunch, copy and package cancellation with explicit retry, persisted-document-URI saves, and reset of a migrated guest with retained versions.
   - `KeyCapture.kt` — enables Termux:X11's `KeyInterceptor` accessibility service by merging our component into `enabled_accessibility_services`; needs `WRITE_SECURE_SETTINGS` (granted by `install.sh`).
 - `app/src/main/kotlin/com/phoshdroid/app/proot/` — `ProotCommandBuilder.kt` (proot args and env), `ProotService.kt` (session process, notification, exit reporting), `SessionExit.kt` (the retry rule), `ProotDistroManager.kt`.
-- `app/src/main/kotlin/com/phoshdroid/app/extraction/AssetExtractor.kt` — untars a gzipped or zstd asset stream into the prefix and returns the sha256 of the asset bytes; `GuestImageStamp.kt` — the `.extraction_complete` stamp (`versionCode`, `asset`, `sha256`) and `GuestImageInstaller`, the one extract-or-skip rule both launchers use.
+- `app/src/main/kotlin/com/phoshdroid/app/extraction/AssetExtractor.kt` — untars a gzipped or zstd asset stream into the prefix and returns the sha256 of the asset bytes; `GuestImageStamp.kt` — the `.extraction_complete` stamp (`versionCode`, `asset`, `sha256`) and `GuestImageInstaller`, the image installer used for first extraction and staged host directories.
 - `app/src/main/kotlin/com/phoshdroid/app/settings/` — `PhoshdroidPreferences.kt`, `ProotConfigWriter.kt`.
 - `termux-x11/` — submodule `zweck/termux-x11` on the `phoshdroid-integration` branch (Gradle `:termux-x11-app`), the X server.
 - `termux-app/` — submodule `zweck/termux-app` on the `phoshdroid-integration` branch (`:terminal-emulator`, `:terminal-view`, `:termux-shared`).
-- `rootfs/` — the current scripts are `package-omarchy-rootfs.sh` (guest image: pinned upstream bundle, overlay, cage/wlroots/libliftoff, gzipped tar) and `build-bootstrap.sh` (Termux prefix + `jniLibs`, via `fetch-termux-packages.py`). `build-rootfs.sh` and `package-rootfs.sh` are pmOS-era and not part of this build.
-- `rootfs/patches/aquamarine/` — two patches on aquamarine 0.14.0: 0001 carries the proven Android KGSL buffer pipeline, 0002 adds `wl_touch` to the Wayland backend. `rootfs/build-aquamarine.sh` applies both in a container under qemu-user and prints an ABI comparison; its output is copied to `rootfs/overlay/etc/phoshdroid/lib/libaquamarine.so.13`.
+- `rootfs/` — the current scripts are `package-omarchy-rootfs.sh` (pinned base, signed locked package transaction, owned graphics package and overlay, atomic compressed archive) and `build-bootstrap.sh` (locked Termux prefix plus `jniLibs`). `build-rootfs.sh` and `package-rootfs.sh` are pmOS-era and not part of this build.
+- `rootfs/graphics-runtime/` — the current Hyprland 0.57.2 / aquamarine 0.16 / Android Mesa 27 package, artifact checksums and ABI dependencies. `rootfs/graphics-runtime/build.py` rebuilds this cohort from pinned sources. `rootfs/build-aquamarine.sh` now delegates to that builder for aquamarine; its historical 0.14 patch files remain only as history.
 - `rootfs/overlay/etc/phoshdroid/` — the files the packager installs and the APK carries:
   - `start.sh` — session entry: env, UI mode, plugin index, resize helper, watcher, `exec cage -- session-child.sh`.
   - `session-child.sh` — bounded wait for cage's geometry, then exec Hyprland.
@@ -28,7 +31,7 @@ Single Android APK (`com.phoshdroid.app`) that boots Omarchy -- Hyprland plus th
   - `omarchy-plugin-index.sh` — builds the plugin index Quickshell reads under proot.
   - `omdroid-ui.sh` — reads `~/.config/omdroid/ui` (`mobile`, the default when missing, or `desktop`) and installs or removes the mobile UI: `shell.toml` sizes, `shell.json` bar and panels, a marked `looknfeel.lua` block, plugin and icon links.
   - `omamobile/` — five Omamobile plugin trees vendored (MIT, upstream commit and every local change in `SOURCE.md`); only the pointer-clean ones, the rest need hardware or systemd.
-  - `lib/` — the patched `libaquamarine.so.13`, first in `start.sh`'s `LD_LIBRARY_PATH`, with its README and BSD-3-Clause licence.
+  - `lib/` — patched `libaquamarine.so.15`, first in `start.sh`'s `LD_LIBRARY_PATH`, with its README and BSD-3-Clause licence.
   - `fake-proc/` — the `/proc` files bind-mounted over the guest's.
   - `bwrap-shim.sh` and `config.defaults` are Phosh relics; the packager does not install them.
 - `docs/omarchy/` — `launch-contract.md` (the host/guest interface), `ARCHITECTURE.md`, the round reports (`r2-host`, `r2-guest`, `r3-host`, `r3-device`, `r4-touch`, `r4-input`, `r5-mobile-ui`, `r5-mobile-ui-device`, `r5-touch-patch`, `r5-touch-device`), `device-bringup-report.md`, `payload-findings.md`, and `tools/` (adb helpers, `build-chain.sh`, `install.sh`).
@@ -36,7 +39,7 @@ Single Android APK (`com.phoshdroid.app`) that boots Omarchy -- Hyprland plus th
 
 ## Dev environment
 
-Java 17, Gradle 8.11.1, AGP 8.7.3, Kotlin 2.1.0. `compileSdk`/`targetSdk` 35, `minSdk` 31, NDK `27.2.12479018`. Clone with submodules:
+Java 17, Gradle 9.5.0, AGP 9.3.3, built-in Kotlin 2.4.21. `compileSdk` 37.2 / `targetSdk` 35, `minSdk` 31, host NDK `27.2.12479018`; the current X11 submodule uses NDK 29. Clone with submodules:
 
 ```bash
 git clone --recursive https://github.com/zweck/omdroid.git
@@ -54,15 +57,19 @@ CI (`.github/workflows/ci.yml`) is the gate — checkout `--recursive`, Temurin 
 ./gradlew :app:test
 ```
 
-`docs/omarchy/tools/build-chain.sh` is the local build: repack unless `--no-repack`, verify the overlay inside the image, delete the old APK, `:app:assembleDebug`, `:app:test`; log `/tmp/omarchy-build-chain.log`. By hand:
+`docs/omarchy/tools/build-chain.sh` is the local desktop build: repack unless `--no-repack`, verify the overlay inside the image, delete the old APK, `:app:assembleOmdroidDebug`, `:app:test`; log `/tmp/omarchy-build-chain.log`. The APK is `app/build/outputs/apk/omdroid/debug/app-omdroid-debug.apk`. By hand:
 
 ```bash
+# First set OMDROID_GRAPHICS_PACKAGE, OMDROID_GRAPHICS_KEY and
+# OMDROID_GRAPHICS_FINGERPRINT for the reviewed signed graphics artifact.
 ./rootfs/package-omarchy-rootfs.sh   # guest image -> app/src/main/assets/rootfs.bin
 ./rootfs/package-omarchy-rootfs.sh --variant agent   # headless agent image -> rootfs-agent.bin (tensorfold APK)
 ./rootfs/build-bootstrap.sh          # Termux prefix -> jniLibs + assets/bootstrap.bin
-./gradlew :app:assembleDebug
+./gradlew :app:assembleOmdroidDebug   # use :app:assembleTensorfoldDebug for Agent
 docs/omarchy/tools/install.sh        # sideload; HyperOS refuses adb install
 ```
+
+AGP 9 currently exposes only the debug unit-test task through `:app:test`; older release XML files are not evidence of a current release test run.
 
 Bump `versionCode` + `versionName` together in `app/build.gradle.kts`. A release is a `release: 0.0.N-alpha` commit on `main`, the tag `v0.0.N-alpha`, and a GitHub pre-release titled `Omdroid 0.0.N-alpha` with the debug APK attached as `omdroid-0.0.N-alpha.apk` and its sha256 in the notes.
 
@@ -71,7 +78,7 @@ Bump `versionCode` + `versionName` together in `app/build.gradle.kts`. A release
 - **Every change lands through a pull request.** No direct pushes to `main`, releases included: a release PR carries the version bump, the `release: 0.0.N-alpha` commit and the round report, and the tag goes on `main` after the merge. Inside a round, each stream's branch is a PR into that round's integration branch (`r11/integration`, `r12/integration`, …) and the integration branch is a PR into `main`. Draft while the work is unfinished; ready when its gates pass.
 - Conventional commits: `feat(scope):`, `fix(scope):`, `perf(…)`, `build:`, `chore(scope):`, `release: 0.0.N-alpha`. Scopes in use: `rootfs`, `launcher`, `proot`.
 - Own code lives under `app/src/main/kotlin/com/phoshdroid/app/`. JUnit 5 tests sit in the same package; method names are backtick sentences (`writes default config`).
-- Lint only our app (`:app:lintDebug`). `abortOnError = false`; do not lint Termux submodule sources. Root `build.gradle.kts` forces all Android subprojects to compileSdk 35 — do not fight the Groovy Termux files.
+- Lint only our app (`:app:lintDebug`). Errors fail the task; do not lint Termux submodule sources. Root `build.gradle.kts` finalizes all Android subprojects to compileSdk 37.2 — do not fight the Groovy Termux files.
 - Keep `android.nonTransitiveRClass=false` (Termux uses transitive `R.style.*`). Keep the guava `listenablefuture` → `9999.0-empty-to-avoid-conflict-with-guava` pin.
 - `docs/omarchy/launch-contract.md` is the host/guest interface: neither side changes it alone, and a change that alters it updates it in the same round.
 
@@ -79,7 +86,7 @@ Bump `versionCode` + `versionName` together in `app/build.gradle.kts`. A release
 
 - Submodules are required. CI checks them out recursively; a bare clone will not compile.
 - Do not hand-edit `app/src/main/assets/{rootfs,bootstrap}.bin` (gitignored, generated). Overlay edits live in `rootfs/overlay/` and reach an install two ways: `etc/phoshdroid/` is re-synced from the APK on every cold start, the rest only through an image repack.
-- **The extraction marker names its image.** `.extraction_complete` is a `key=value` stamp (`versionCode`, `asset`, `sha256`), and `GuestImageInstaller.ensure` is the only extract-or-skip rule: a tree stamped by the running version skips without hashing, a new `versionCode` hashes the asset once and skips only when the digest matches, and anything else — a new image, a flavour change, a bare marker from an older release — re-extracts **over** the existing tree. System files are replaced; under the guest home (`home/omarchy/`) an existing file wins, so the user's configs, chats and models survive an image update while the image's new default files still arrive. A failed extraction deletes the marker before reading a byte, so the next launch retries. Extraction runs at cold start only, after the previous session has been stopped — never under a live session.
+- **The extraction marker names its image.** `.extraction_complete` records `versionCode`, `asset` and `sha256` after a successful first extraction. Production uses `GuestImageInstaller.installFresh`, which refuses any existing marker before reading an asset. Existing guest roots follow signed staged migration and managed overlay updates; an APK version change or old bare marker must never cause in-place re-extraction over installed packages or user files. Host binaries update in a separate versioned directory, not over the prefix containing guests. Interrupted first extraction has no marker and can retry under `GuestRuntimeAccess`'s mutation gate, excluding live sessions and writers.
 - **The X root is the size authority, and odd sizes are normal** (3200x1971 on the tablet). The host passes a prediction as a hint; the guest ignores it and derives everything from the root, rounding each side down to even for cage's window.
 - `<prefix>/tmp/omarchy-runtime/` (the guest's `XDG_RUNTIME_DIR`) must be wiped before a session. A stale `omarchy-plugin-scan.txt` makes the shell load the previous session's plugins.
 - A live size change (rotation, fold, extra-key bar) recovers by restarting only the shell — the bar and wallpaper blink for 2-3 s. Do not restart the session for a size change.

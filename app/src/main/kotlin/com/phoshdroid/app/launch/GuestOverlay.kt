@@ -148,8 +148,9 @@ object GuestOverlay {
     /**
      * Writes every [files] entry (relative path to content) under [guestRoot]
      * when the file is missing or its bytes differ, and returns the paths it
-     * changed. Nothing is ever deleted; an identical file is not touched at all,
-     * so its mtime carries the provenance of the last real change.
+     * changed. Nothing is ever deleted; identical bytes are not rewritten,
+     * so mtime carries the provenance of the last content change. Missing
+     * script execute permissions are repaired even when the bytes match.
      *
      * Every written `.sh` and `.py`, and `start.sh` whatever its suffix, is
      * made owner rwx / group and other r-x — the packager's modes, which matter
@@ -200,6 +201,13 @@ object GuestOverlay {
             if (stamp == null) {
                 require(target.canonicalFile.toPath().startsWith(root)) { "Guest overlay path leaves root: $path" }
             }
+            // A mode-only change does not invalidate the size/mtime cache.
+            // Preserve executable repair even when content hashing is skipped.
+            if (stamp != null && isExecutable(path) && !target.canExecute()) {
+                setExecutable(target)
+                check(target.canExecute()) { "Cannot make guest overlay executable: $path" }
+                changed.add(path)
+            }
             val recorded = previousState[path]
             if (stamp != null && stamp.size == size) {
                 if (recorded != null &&
@@ -234,7 +242,7 @@ object GuestOverlay {
             statRegularFile(target)?.let { written ->
                 nextState[path] = RecordedEntry(path, written.size, written.mtimeSec, written.mtimeNano, sha)
             }
-            changed.add(path)
+            if (path !in changed) changed.add(path)
         }
         if (nextState != previousState) {
             writeState(stateFile, nextState.values)

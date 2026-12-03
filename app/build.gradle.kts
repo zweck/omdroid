@@ -2,12 +2,17 @@ import java.security.MessageDigest
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
 }
 
 android {
     namespace = "com.phoshdroid.app"
-    compileSdk = 35
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
+
+    // A candidate can boot a separate guest while retaining the reference root.
+    // Keep release builds on the normal path; this override is for local tests.
+    val candidateDistro = providers.gradleProperty("omdroidTestDistro").orElse("omarchy").get()
+    require(candidateDistro.matches(Regex("omarchy(?:-[a-z0-9-]+)?"))) { "Invalid test guest name" }
+    buildFeatures.buildConfig = true
 
     defaultConfig {
         applicationId = "com.phoshdroid.app"
@@ -15,6 +20,7 @@ android {
         targetSdk = 35
         versionCode = 32
         versionName = "0.0.32-alpha"
+        buildConfigField("String", "GUEST_DISTRO", "\"omarchy\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -63,6 +69,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "GUEST_DISTRO", "\"$candidateDistro\"")
+        }
         release {
             isMinifyEnabled = false
             // Sign release with the debug keystore so `gradlew assembleRelease`
@@ -73,24 +82,18 @@ android {
     }
 
     lint {
-        // Lint crashes on the heavy Termux submodule sources (upstream warnings
-        // that aren't ours to fix) and on its own NonNullableMutableLiveData
-        // detector (known AGP/Kotlin IncompatibleClassChangeError). Don't abort
-        // on either; still produce the report.
-        abortOnError = false
+        // Current lint supports the compiler metadata. A successful task must
+        // mean the host report contains no errors.
+        abortOnError = true
         checkReleaseBuilds = false
-        disable += listOf("NullSafeMutableLiveData", "SuspiciousIndentation")
         // Only lint our own sources, not the transitive submodule outputs.
         checkDependencies = false
     }
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
     }
 
     packaging {
@@ -100,6 +103,12 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
 
@@ -154,9 +163,13 @@ val syncGuestOverlay =
             include("mem/**", "share/**", "complete/**", "audio/**", "ai/**")
         }
         into(guestOverlayAssetDir.map { it.dir("etc/phoshdroid") })
+        inputs.file(rootProject.file("rootfs/package-desktop.py"))
         outputs.file(guestOverlayManifest)
         doLast {
             val root = guestOverlayAssetDir.get().asFile
+            providers.exec {
+                commandLine("python3", rootProject.file("rootfs/package-desktop.py"), "--prepare-overlay", root)
+            }.result.get().assertNormalExitValue()
             val entries = root.walkTopDown().filter { it.isFile }.sortedBy { it.relativeTo(root).invariantSeparatorsPath }
             guestOverlayManifest.get().asFile.bufferedWriter().use { output ->
                 output.appendLine("omdroid-overlay-v1")
@@ -213,11 +226,14 @@ val stageTensorfoldAssets =
         into(stagedGuestAssetsRoot.map { it.dir("tensorfold") })
     }
 
-android.sourceSets.getByName("omdroid").assets.srcDir(stagedGuestAssetsRoot.get().dir("omdroid").asFile.absolutePath)
-android.sourceSets.getByName("tensorfold").assets.srcDir(stagedGuestAssetsRoot.get().dir("tensorfold").asFile.absolutePath)
+android.sourceSets.getByName("omdroid").assets.directories.add(stagedGuestAssetsRoot.get().dir("omdroid").asFile.absolutePath)
+android.sourceSets.getByName("tensorfold").assets.directories.add(stagedGuestAssetsRoot.get().dir("tensorfold").asFile.absolutePath)
 
 val guestOverlayAssetsRoot = layout.buildDirectory.dir("generated/guestOverlay")
-android.sourceSets.getByName("main").assets.setSrcDirs(listOf(guestOverlayAssetsRoot.get().asFile.absolutePath))
+android.sourceSets.getByName("main").assets.directories.apply {
+    clear()
+    add(guestOverlayAssetsRoot.get().asFile.absolutePath)
+}
 
 tasks.matching {
     (it.name.startsWith("merge") && it.name.endsWith("Assets")) ||
@@ -293,19 +309,29 @@ configurations.all {
 }
 
 dependencies {
+    // Embedded Termux still supports older Android releases. The host starts at
+    // API 31, so use current compatible libraries without editing its templates.
+    constraints {
+        implementation(libs.guava)
+        implementation(libs.commons.io)
+        implementation(libs.hidden.api.bypass)
+        implementation(libs.androidx.window)
+        implementation(libs.androidx.annotation)
+    }
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     implementation(libs.androidx.core.ktx)
     implementation(libs.material)
     implementation(libs.androidx.preference.ktx)
-    implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("androidx.activity:activity-ktx:1.10.1")
-    implementation("androidx.constraintlayout:constraintlayout:2.2.0")
+    implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.activity.ktx)
+    implementation(libs.androidx.constraintlayout)
     implementation(libs.commons.compress)
     // zstd-compressed guest image (rootfs.bin from R10). The AAR carries the four
     // Android ABIs - every bundled .so is 16 KB LOAD-aligned (readelf -lW: 0x4000)
     // and needs only libc/libm/libdl - while the plain jar gives the JVM unit tests
     // the same decoder with its linux/amd64 native.
-    implementation("com.github.luben:zstd-jni:1.5.7-9@aar")
-    testImplementation("com.github.luben:zstd-jni:1.5.7-9")
+    implementation("com.github.luben:zstd-jni:${libs.versions.zstdJni.get()}@aar")
+    testImplementation(libs.zstd.jni)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
 
@@ -317,6 +343,7 @@ dependencies {
 
     testImplementation(libs.junit5.api)
     testRuntimeOnly(libs.junit5.engine)
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation(libs.mockk)
     testImplementation(libs.robolectric)
     testImplementation(libs.kotlinx.coroutines.test)

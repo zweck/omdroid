@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.ByteArrayInputStream
@@ -55,6 +56,56 @@ class GuestImageInstallerTest {
     }
 
     private fun marker(): File = File(tempDir, GuestImageStamp.FILE_NAME)
+
+    @Test
+    fun `interruption after payload extraction leaves no marker and fresh install can retry`() {
+        val image = GuestImage("rootfs.bin", 32)
+        val bytes = archive("etc/hostname" to "complete-payload")
+        val extractor = AssetExtractor(RecordingLinkCreator())
+        val outcome = GuestImageInstaller.ensure(
+            tempDir, image, { ByteArrayInputStream(bytes) }, extractor = extractor,
+            onProgress = { percent ->
+                if (percent == 100) {
+                    assertEquals("complete-payload", File(tempDir, "etc/hostname").readText())
+                    assertFalse(marker().exists(), "The extractor must not publish a bare marker")
+                    throw java.io.IOException("Interrupted before stamp publication")
+                }
+            },
+        )
+        assertTrue(outcome is GuestImageOutcome.Failed)
+        assertFalse(marker().exists())
+        assertTrue(GuestImageInstaller.installFresh(tempDir, image, { ByteArrayInputStream(bytes) }, extractor))
+        assertEquals(GuestImageStamp(32, "rootfs.bin", sha256(bytes)), GuestImageStamp.read(marker()))
+    }
+
+    @Test
+    fun `fresh install stamps the actual image and retries an interrupted extraction`() {
+        val image = GuestImage("rootfs-agent.bin", 33)
+        val extractor = AssetExtractor(RecordingLinkCreator())
+        assertThrows(Exception::class.java) {
+            GuestImageInstaller.installFresh(tempDir, image, { ByteArrayInputStream(byteArrayOf(1, 2, 3)) }, extractor)
+        }
+        assertFalse(marker().exists())
+        val bytes = archive("etc/hostname" to "fresh-agent")
+        assertTrue(GuestImageInstaller.installFresh(tempDir, image, { ByteArrayInputStream(bytes) }, extractor))
+        assertEquals(GuestImageStamp(33, "rootfs-agent.bin", sha256(bytes)), GuestImageStamp.read(marker()))
+        assertEquals("fresh-agent", File(tempDir, "etc/hostname").readText())
+    }
+
+    @Test
+    fun `fresh entry refuses every installed marker before reading an image`() {
+        val userFile = File(tempDir, "custom-system-file").apply { writeText("preserve") }
+        for (stamp in listOf("", GuestImageStamp(1, "old.bin", "old").encode(), GuestImageStamp(31, "rootfs.bin", null).encode())) {
+            marker().writeText(stamp)
+            assertThrows(IllegalStateException::class.java) {
+                GuestImageInstaller.installFresh(tempDir, GuestImage("rootfs.bin", 32), {
+                    error("An installed root must reach staged migration before extraction")
+                })
+            }
+            assertEquals(stamp, marker().readText())
+            assertEquals("preserve", userFile.readText())
+        }
+    }
 
     private fun writeMarker(versionCode: Long, asset: String = "rootfs.bin", sha256: String?) {
         GuestImageStamp(versionCode, asset, sha256).write(marker())

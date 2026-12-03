@@ -20,6 +20,7 @@ import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.Paths
 import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.PosixFilePermission.*
 import java.security.MessageDigest
 
 class AssetExtractorTest {
@@ -254,6 +255,42 @@ class AssetExtractorTest {
         )
 
         assertTrue(File(tempDir, "usr/bin/ld").canExecute())
+        assertTrue(Files.getPosixFilePermissions(File(tempDir, "usr/bin/ld").toPath())
+            .containsAll(setOf(OWNER_EXECUTE, GROUP_EXECUTE, OTHERS_EXECUTE)))
+    }
+
+    @Test
+    fun `archive executables retain the execute classes used by guest program discovery`() {
+        for (codec in Codec.entries) {
+            val target = File(tempDir, codec.name)
+            val archive = createTarWithLinks(
+                files = mapOf("usr/bin/Xwayland" to "#!/bin/sh\n".toByteArray()),
+                links = emptyList(),
+                modes = mapOf("usr/bin/Xwayland" to 0b111_101_101),
+                codec = codec,
+            )
+            extract(archive, target)
+            val file = File(target, "usr/bin/Xwayland")
+            assertTrue(file.canExecute())
+            assertTrue(Files.getPosixFilePermissions(file.toPath())
+                .containsAll(setOf(OWNER_EXECUTE, GROUP_EXECUTE, OTHERS_EXECUTE)))
+        }
+    }
+
+    @Test
+    fun `private executable hard links do not gain group or other execute permissions`() {
+        val archive = createTarWithLinks(
+            files = mapOf("usr/bin/private" to "#!/bin/sh\n".toByteArray()),
+            links = listOf("usr/bin/private-copy" to "usr/bin/private"),
+            modes = mapOf("usr/bin/private" to 0b111_000_000),
+        )
+        extract(archive)
+        for (name in listOf("private", "private-copy")) {
+            val permissions = Files.getPosixFilePermissions(File(tempDir, "usr/bin/$name").toPath())
+            assertTrue(OWNER_EXECUTE in permissions)
+            assertFalse(GROUP_EXECUTE in permissions)
+            assertFalse(OTHERS_EXECUTE in permissions)
+        }
     }
 
     @Test
@@ -434,7 +471,7 @@ class AssetExtractorTest {
         val imagePath = System.getenv("OMDROID_IMAGE")
         assumeTrue(imagePath != null && File(imagePath).isFile, "OMDROID_IMAGE not set")
         val target = File(System.getenv("OMDROID_IMAGE_TARGET") ?: tempDir.path)
-        val image = File(imagePath)
+        val image = File(requireNotNull(imagePath))
 
         val extractor = newExtractor()
         val outcome =

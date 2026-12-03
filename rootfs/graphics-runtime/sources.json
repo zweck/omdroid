@@ -1,0 +1,46 @@
+{
+  "format": 1,
+  "components": {
+    "hyprland": {
+      "version": "0.57.2",
+      "archive": "hyprland-0.57.2.tar.gz",
+      "archive_sha256": "0cdb163cb560bef78b24a9b54d23a5ebe96028a614eb215ea13ecfcc82d305fb",
+      "patch": "patches/hyprland.patch",
+      "patch_sha256": "b3502111b76b6713ef3e4daa60f7fcf56a5aeb9c6f20711c94228adab68d2ec8",
+      "note": "Includes current Omarchy packaging changes plus Android port; aquamarine includes the tested cap-log fix.",
+      "upstream_sha": "11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947",
+      "patched_sha": "7cbca81a6eb5f81c0867d29ed59886b50e82b584",
+      "git_bundle": "hyprland-android.bundle",
+      "git_bundle_sha256": "eba5378b859bfa5f1198d93c74ec127c92feb9e83c474debd0d00d5d87676828",
+      "source_url": "https://github.com/hyprwm/Hyprland.git"
+    },
+    "aquamarine": {
+      "version": "0.16.0",
+      "archive": "aquamarine-0.16.0.tar.gz",
+      "archive_sha256": "42339c3096c9de6582c0d71bc86b7e63334a3faf6a2b917d385ad093caf66c3c",
+      "patch": "patches/aquamarine.patch",
+      "patch_sha256": "c08f789ce8990607c36a95d00cd2d693dd9bbb8fa1a1ce75ebe00d8a5d55bf6d",
+      "note": "Includes current Omarchy packaging changes plus Android port; aquamarine includes the tested cap-log fix.",
+      "source_url": "https://codeload.github.com/hyprwm/aquamarine/tar.gz/refs/tags/v0.16.0"
+    },
+    "titlebars": {
+      "version": "0.7.2",
+      "archive": "omarchy-hyprland-titlebars-0.7.2.tar.gz",
+      "archive_sha256": "2b91af42819c884a221a9df7d5c012bb5d1da1b38f1c90161f47e398200497bb",
+      "patch": "patches/titlebars.patch",
+      "patch_sha256": "d28b7ef07a607e9d2aeecfd040d6874d8bb0431280f109d0bdec607fe2e14342",
+      "changed_files": [
+        "CMakeLists.txt",
+        "barDeco.cpp"
+      ],
+      "source_url": "https://codeload.github.com/omacom/omarchy-hyprland-titlebars/tar.gz/refs/tags/v0.7.2"
+    },
+    "mesa": {
+      "sha": "02f1b6a44612f40ef40329476edf5e35b344e5ee",
+      "branch": "dev/adreno-main",
+      "version": "27.0.0-devel",
+      "sha256": "e1860daf3c9521eafbeedef3c0b3d2737ff32f4693089bc07c0587f883189cfc",
+      "url": "https://codeload.github.com/lfdevs/mesa-for-android-container/tar.gz/02f1b6a44612f40ef40329476edf5e35b344e5ee"
+    }
+  }
+}

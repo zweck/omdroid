@@ -141,6 +141,54 @@ class SetupCacheTest(unittest.TestCase):
         self.assertEqual(0, self.run_setup("ui").returncode)
         self.assertNotIn("bar", config.read_text())
 
+    def test_mobile_ui_and_complete_setup_converge_without_reordering_blocks(self):
+        (self.home / ".config/omdroid/ui-pin").write_text("mobile")
+        self.assertEqual(0, self.run_setup("ui").returncode)
+        self.assertEqual(0, self.run_setup().returncode)
+        look = self.home / ".config/hypr/looknfeel.lua"
+        before = look.read_bytes()
+        modified = look.stat().st_mtime_ns
+        for _ in range(2):
+            self.assertEqual(0, self.run_setup("ui").returncode)
+            self.assertEqual(before, look.read_bytes())
+            self.assertEqual(modified, look.stat().st_mtime_ns)
+            self.assertIn("setup: complete unchanged", self.run_setup().stdout)
+
+    def test_mobile_reapply_preserves_user_rules_after_the_managed_blocks(self):
+        (self.home / ".config/omdroid/ui-pin").write_text("mobile")
+        self.run_setup("ui")
+        self.run_setup()
+        look = self.home / ".config/hypr/looknfeel.lua"
+        user_rule = "-- user override\nhl.config({ general = { gaps_out = 8 } })\n"
+        look.write_text(look.read_text() + user_rule)
+        before = look.read_bytes()
+        self.run_setup("ui")
+        self.assertEqual(before, look.read_bytes())
+        result = self.run_setup()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertNotIn("setup: complete unchanged", result.stdout)
+        self.assertIn(user_rule, look.read_text())
+        self.run_setup("ui")
+        self.assertIn("setup: complete unchanged", self.run_setup().stdout)
+        (self.home / ".config/omdroid/ui-pin").write_text("desktop")
+        self.run_setup("ui")
+        self.assertNotIn("omdroid mobile ui", look.read_text())
+        self.assertIn("omdroid complete", look.read_text())
+        self.assertIn(user_rule, look.read_text())
+
+    def test_mobile_animation_change_updates_block_in_place_then_reuses_setup(self):
+        (self.home / ".config/omdroid/ui-pin").write_text("mobile")
+        self.run_setup("ui")
+        self.run_setup()
+        look = self.home / ".config/hypr/looknfeel.lua"
+        suffix = look.read_text().split("-- <<< omdroid mobile ui <<<", 1)[1]
+        self.run_setup("ui", OMDROID_ANIMATIONS="1")
+        self.assertNotIn("animations = { enabled = false }", look.read_text())
+        self.assertTrue(look.read_text().endswith(suffix))
+        result = self.run_setup(OMDROID_ANIMATIONS="1")
+        self.assertNotIn("setup: complete unchanged", result.stdout)
+        self.run_setup("ui", OMDROID_ANIMATIONS="1")
+        self.assertIn("setup: complete unchanged", self.run_setup(OMDROID_ANIMATIONS="1").stdout)
     def test_miss_diagnostics_name_culprit_and_bound_entries(self):
         self.assertEqual(0, self.run_setup().returncode)
         cache = self.home / ".local/state/omdroid/setup-complete.sha256"

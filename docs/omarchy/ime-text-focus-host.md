@@ -111,12 +111,19 @@ not activatable until its service file is in that directory. Hence, inside the s
 ```bash
 install -Dm644 /usr/share/dbus-1/services/org.a11y.Bus.service \
     "$HOME/.config/omarchy/dbus-services/org.a11y.Bus.service"
-/usr/lib/at-spi-bus-launcher --launch-immediately --a11y=1 --screen-reader=0 &
+/usr/lib/at-spi-bus-launcher --launch-immediately &
 ```
 
 The launcher then owns the private accessibility bus (`$XDG_RUNTIME_DIR/at-spi/bus`) and the
-registry, and `--a11y=1` turns the bus on without the GNOME gsettings key (`--screen-reader=0`
-keeps the extra screen-reader behaviours off). The wrapper logs the session bus address; the watcher
+registry. The pinned AT-SPI 2.62.2 launcher rejects the former `--a11y=1` and
+`--screen-reader=0` flags (its usage message still advertises them). Its
+[argument parser and listener tracking](https://github.com/GNOME/at-spi2-core/blob/2.62.2/bus/at-spi-bus-launcher.c)
+accept only `--launch-immediately` and enable accessibility when the focus watcher registers
+its event listener. The old `ScreenReaderEnabled` property is also gone; the launcher
+does not start a screen reader. `ATSPI_DBUS_IMPLEMENTATION=dbus-daemon` ensures
+registry activation works without a systemd user manager, even in builds that prefer dbus-broker. The real private-bus test in
+`tools/test_a11y_startup.py` checks bus startup and listener registration; on AT-SPI 2.62+
+it also verifies the resulting `IsEnabled` property. The wrapper logs the session bus address; the watcher
 resolves and logs the accessibility address asynchronously, so a device log says which bus the events
 came from without a diagnostic query blocking compositor startup.
 

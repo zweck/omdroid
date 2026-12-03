@@ -12,17 +12,19 @@ import android.os.SystemClock
 import android.system.Os
 import android.view.View
 import android.view.WindowInsets
+import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.phoshdroid.app.extraction.AssetExtractor
 import com.phoshdroid.app.extraction.GuestImage
 import com.phoshdroid.app.extraction.GuestImageInstaller
-import com.phoshdroid.app.extraction.GuestImageOutcome
 import com.phoshdroid.app.launch.DisplayGeometry
 import com.phoshdroid.app.launch.DisplayLaunch
 import com.phoshdroid.app.launch.DockState
@@ -34,6 +36,10 @@ import com.phoshdroid.app.launch.GpuModeRule
 import com.phoshdroid.app.launch.GuestOverlay
 import com.phoshdroid.app.launch.GuestOverlayAssets
 import com.phoshdroid.app.launch.DesktopUpdate
+import com.phoshdroid.app.launch.GuestRuntimeAccess
+import com.phoshdroid.app.launch.GuestUpdateService
+import com.phoshdroid.app.launch.guestUpdateProgressText
+import com.phoshdroid.app.launch.HostRuntimeUpdate
 import com.phoshdroid.app.launch.ReadyReason
 import com.phoshdroid.app.launch.KeyCapture
 import com.phoshdroid.app.launch.LaunchAction
@@ -54,6 +60,9 @@ import com.phoshdroid.app.settings.PhoshdroidPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import java.io.File
 
 class LauncherActivity : AppCompatActivity() {
@@ -75,6 +84,7 @@ class LauncherActivity : AppCompatActivity() {
     // we kill the process and relaunch so the new proot run picks up the
     // current metrics. Persisted state survives process death.
     private var restartInFlight = false
+    private var showingSettings = false
 
     /** Milliseconds since the launcher was created, for the contract's `launch:` lines. */
     private val createdAtMs = SystemClock.elapsedRealtime()
@@ -88,23 +98,11 @@ class LauncherActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         if (intent?.action == ACTION_SETTINGS) {
-            setContentView(R.layout.activity_launcher)
-            supportFragmentManager
-                .beginTransaction()
-                .replace(android.R.id.content, SettingsFragment())
-                .commit()
+            showSettings()
             return
         }
 
-        setContentView(R.layout.activity_launcher)
-        statusText = findViewById(R.id.statusText)
-        progressBar = findViewById(R.id.progressBar)
-        errorText = findViewById(R.id.errorText)
-        startAgainButton = findViewById(R.id.startAgainButton)
-        // The button runs exactly what a later icon tap runs: the START path.
-        startAgainButton.setOnClickListener {
-            if (!bootstrapInProgress) startBootstrap()
-        }
+        showLauncher()
 
         if (checkForDisplayShift("onCreate")) return
 
@@ -149,6 +147,52 @@ class LauncherActivity : AppCompatActivity() {
         }
     }
 
+    private fun showSettings() {
+        showingSettings = true
+        // The preference fragment is transparent. Give it an empty host so
+        // launcher artwork and progress controls cannot show through it.
+        setContentView(FrameLayout(this))
+        applySystemBarInsets()
+        supportFragmentManager.beginTransaction()
+            .replace(android.R.id.content, SettingsFragment()).commitNow()
+    }
+
+    /** Protect both launcher controls and the Settings fragment from Android's bars. */
+    private fun applySystemBarInsets() {
+        val content = findViewById<View>(android.R.id.content)
+        ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+        ViewCompat.requestApplyInsets(content)
+    }
+
+    private fun showLauncher() {
+        // singleTask reuses the Settings activity for a launcher icon tap and
+        // for the return after factory reset. Recreate and bind the launcher
+        // views before any START/FORWARD/error path touches them.
+        supportFragmentManager.findFragmentById(android.R.id.content)?.let {
+            supportFragmentManager.beginTransaction().remove(it).commitNow()
+        }
+        showingSettings = false
+        setContentView(R.layout.activity_launcher)
+        // Target 35 draws behind Android's bars. Keep retry controls outside
+        // the taskbar/cutout, including when a long session log needs scrolling.
+        applySystemBarInsets()
+        statusText = findViewById(R.id.statusText)
+        progressBar = findViewById(R.id.progressBar)
+        errorText = findViewById(R.id.errorText)
+        startAgainButton = findViewById(R.id.startAgainButton)
+        startAgainButton.setOnClickListener {
+            if (!bootstrapInProgress) {
+                logLaunch("explicit retry requested")
+                GuestRuntimeAccess.requestRetry()
+                startBootstrap()
+            }
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // The launcher icon (or the FGS notification) was tapped while this
@@ -156,6 +200,14 @@ class LauncherActivity : AppCompatActivity() {
         // decision as onCreate: forward if the desktop is up, wait if a
         // bootstrap is running, start otherwise (the previous session ended).
         setIntent(intent)
+        if (intent.action == ACTION_SETTINGS) {
+            showSettings()
+            return
+        }
+        if (showingSettings) {
+            showLauncher()
+            if (checkForDisplayShift("settings return")) return
+        }
         if (restartInFlight) return
         if (consumeSessionRestart(intent)) {
             logLaunch("restart requested by the guest")
@@ -182,7 +234,7 @@ class LauncherActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (restartInFlight || isFinishing) return
+        if (showingSettings || restartInFlight || isFinishing) return
         // Catches the case where bootstrap completed while we were paused
         // (Android backed our startActivity call out as BAL_BLOCK). Only
         // FORWARD acts here: a START from onResume would restart the session
@@ -210,6 +262,8 @@ class LauncherActivity : AppCompatActivity() {
                 // flag stays unset, so the next icon tap takes the START path
                 // again instead of forwarding to a display nothing draws on.
                 if (bootstrap() && ProotService.isDesktopRunning()) bootstrapCompleted = true
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 showError("Startup failed: ${e.message}\n\n${e.stackTraceToString()}", copyable = true)
             } finally {
@@ -460,52 +514,54 @@ class LauncherActivity : AppCompatActivity() {
         val filesDir = applicationContext.filesDir
         val extractor = AssetExtractor()
 
-        // A START that finds a live or stopping session (a different session kind
-        // such as headless AI, a Stop that has not reached the service yet, or a
-        // guest exit still finishing) waits for it to exit first: one X server,
-        // one guest, one session. Off the main thread, bounded — a guest that will
-        // not die must not hang the launch forever.
-        if (ProotService.isRunning() || ProotService.isStopping()) {
-            val wasRunning = ProotService.isRunning()
-            withContext(Dispatchers.IO) {
-                if (wasRunning) {
-                    ProotService.stop(applicationContext)
-                }
-                ProotService.awaitStopped(PREVIOUS_SESSION_STOP_TIMEOUT_MS)
-            }
+        // A START that finds a live session (a Stop that has not reached the
+        // service yet, or a guest exit is still being noticed) stops it first:
+        // one X server, one guest, one session. Off the main thread, bounded —
+        // a guest that will not die must not hang the launch forever.
+        if (ProotService.hasLiveProcesses()) {
+            runInterruptible(Dispatchers.IO) { ProotService.stopAndAwait(applicationContext) }
             logLaunch("stopped previous session")
         }
 
-        // Phase 1: Extract the Termux bootstrap, or skip it when its marker
-        // names this APK version and this asset (GuestImageInstaller). A
-        // bootstrap that changed between releases is re-extracted over the
-        // prefix; a launch on the same version never reads the 91 MB asset.
+        // Phase 1: Extract Termux bootstrap
         val bootstrapDir = File(filesDir, "usr")
-        val bootstrapOutcome =
-            withContext(Dispatchers.IO) {
-                GuestImageInstaller.ensure(
-                    targetDir = bootstrapDir,
-                    image = GuestImage("bootstrap.bin", BuildConfig.VERSION_CODE.toLong()),
-                    openAsset = { assets.open("bootstrap.bin") },
-                    extractor = extractor,
-                    onWillExtract = {
-                        runOnUiThread {
-                            showProgress(getString(R.string.extracting_termux))
-                            progressBar.isIndeterminate = true
-                        }
-                    },
-                )
+        // The marker is the whole readiness test: the host no longer ships a
+        // compositor, so there is no weston library to check for.
+        val prefixReady = File(bootstrapDir, ".extraction_complete").exists()
+        if (!prefixReady) {
+            showProgress(getString(R.string.extracting_termux))
+            progressBar.isIndeterminate = true
+            val extracted =
+                withContext(Dispatchers.IO) {
+                    GuestImageInstaller.installFresh(
+                        bootstrapDir, GuestImage("bootstrap.bin", BuildConfig.VERSION_CODE.toLong()),
+                        { assets.open("bootstrap.bin") }, extractor,
+                    )
+                }
+            if (!extracted) {
+                showError("Failed to extract Termux environment.")
+                return false
             }
-        if (bootstrapOutcome is GuestImageOutcome.Failed) {
-            android.util.Log.e(
-                "Phoshdroid",
-                "launch: bootstrap extraction failed",
-                bootstrapOutcome.cause,
-            )
-            showError("Failed to extract Termux environment.")
+        }
+        logLaunch("prefix-extracted already=$prefixReady")
+        // The prefix contains user guest roots. Update managed host binaries in
+        // a separate versioned directory instead of extracting over that tree.
+        try {
+            withContext(Dispatchers.IO) {
+                val manifest = assets.open(HostRuntimeUpdate.MANIFEST_ASSET).use(HostRuntimeUpdate.Manifest::read)
+                HostRuntimeUpdate(File(filesDir, "host-runtime")).prepare(manifest, { assets.open("bootstrap.bin") }) { input, target ->
+                    GuestImageInstaller.installFresh(
+                            target, GuestImage("bootstrap.bin", BuildConfig.VERSION_CODE.toLong()),
+                            { input }, extractor,
+                        )
+                }
+                logLaunch("host-runtime-ready ${manifest.sha256.take(12)}")
+            }
+        } catch (error: Exception) {
+            android.util.Log.e("Phoshdroid", "Host runtime update failed", error)
+            showError(getString(R.string.error_host_runtime_update))
             return false
         }
-        logLaunch("prefix-extracted outcome=$bootstrapOutcome")
         // Create symlinks from prefix/bin to native lib dir binaries
         // (native lib dir is the only place Android allows exec)
         val nativeLibDir = applicationInfo.nativeLibraryDir
@@ -529,43 +585,17 @@ class LauncherActivity : AppCompatActivity() {
         // already present, skipped the move, and left a half-populated rootfs
         // that hung phosh at "Preparing your desktop".
         val prefixDir = "$filesDir/usr"
-        val rootfsDir = File(prefixDir, "var/lib/proot-distro/installed-rootfs/${ProotService.DISTRO_NAME}")
-        // Clean up any leftover staging dir from older APK versions that
-        // used the two-phase layout, plus the pmOS guest from the Phosh
-        // build, so we reclaim that disk space. Both paths are dead on a
-        // current install, so this is two cheap stat calls per launch.
-        withContext(Dispatchers.IO) {
-            File(filesDir, "rootfs").deleteRecursively()
-            File(prefixDir, "var/lib/proot-distro/installed-rootfs/postmarketos").deleteRecursively()
-        }
-        // The Omarchy guest is ~900 MB as a zstd asset and ~3.4 GB extracted;
-        // the required free space is a per-flavour BuildConfig value because an
-        // agent APK ships a much smaller guest than the desktop one. The same
-        // rule gates a first extraction and a re-extraction over an old tree.
-        val requiredBytes = BuildConfig.GUEST_IMAGE_REQUIRED_BYTES
-        val availableBytes = StatFs(filesDir.absolutePath).availableBytes
-        val rootfsOutcome =
-            withContext(Dispatchers.IO) {
-                GuestImageInstaller.ensure(
-                    targetDir = rootfsDir,
-                    // GUEST_IMAGE_ASSET is rootfs.bin in every flavour that has desktop
-                    // mode (the tensorfold APK removes LauncherActivity from its manifest).
-                    image = GuestImage(BuildConfig.GUEST_IMAGE_ASSET, BuildConfig.VERSION_CODE.toLong()),
-                    openAsset = { assets.open(BuildConfig.GUEST_IMAGE_ASSET) },
-                    requiredBytes = requiredBytes,
-                    availableBytes = availableBytes,
-                    extractor = extractor,
-                    keepExisting = GuestImageInstaller::keepGuestHome,
-                    onWillExtract = {
-                        runOnUiThread {
-                            showProgress(getString(R.string.extracting_rootfs))
-                            progressBar.isIndeterminate = true
-                        }
-                    },
-                )
-            }
-        when (rootfsOutcome) {
-            is GuestImageOutcome.NoSpace -> {
+        withContext(Dispatchers.IO) { GuestRuntimeAccess.rejectUnconfirmed(applicationContext) }
+        var rootfsDir = GuestRuntimeAccess.selectedRoot(this)
+        if (!File(rootfsDir, ".extraction_complete").exists()) {
+            showProgress(getString(R.string.extracting_rootfs))
+
+            val availableBytes = StatFs(filesDir.absolutePath).availableBytes
+            // The Omarchy guest is ~900 MB as a zstd asset and ~3.4 GB extracted;
+            // the required free space is a per-flavour BuildConfig value because an
+            // agent APK ships a much smaller guest than the desktop one.
+            val requiredBytes = BuildConfig.GUEST_IMAGE_REQUIRED_BYTES
+            if (availableBytes < requiredBytes) {
                 showError(
                     getString(
                         R.string.error_no_space,
@@ -575,50 +605,81 @@ class LauncherActivity : AppCompatActivity() {
                 )
                 return false
             }
-            is GuestImageOutcome.Failed -> {
-                android.util.Log.e(
-                    "Phoshdroid",
-                    "launch: rootfs extraction failed",
-                    rootfsOutcome.cause,
-                )
-                showError("Failed to extract postmarketOS.")
+
+            progressBar.isIndeterminate = true
+            rootfsDir.mkdirs()
+            // Clean up any leftover staging dir from older APK versions that
+            // used the two-phase layout, plus the pmOS guest from the Phosh
+            // build, so we reclaim that disk space.
+            withContext(Dispatchers.IO) {
+                File(filesDir, "rootfs").deleteRecursively()
+                File(prefixDir, "var/lib/proot-distro/installed-rootfs/postmarketos").deleteRecursively()
+            }
+            val extracted =
+                withContext(Dispatchers.IO) {
+                    // GUEST_IMAGE_ASSET is rootfs.bin in every flavour that has desktop
+                    // mode (the tensorfold APK removes LauncherActivity from its manifest).
+                    GuestRuntimeAccess.prepareFreshRoot(this@LauncherActivity, rootfsDir)
+                }
+            if (!extracted) {
+                showError("Failed to extract the guest image.")
                 return false
             }
-            is GuestImageOutcome.Extracted -> logLaunch("rootfs-extracted sha=${rootfsOutcome.sha256}")
-            GuestImageOutcome.Skipped -> logLaunch("rootfs-extracted skipped")
         }
 
-        val desktopUpdate = DesktopUpdate(rootfsDir)
-        statusText.text = getString(R.string.updating_desktop)
-        try {
-            withContext(Dispatchers.IO) {
-                val manifest = assets.open("desktop.properties").use(DesktopUpdate.Manifest::read)
-                val changed = desktopUpdate.install(manifest) { assets.open("desktop.bin") }
-                logLaunch("desktop-update version=${manifest.version} commit=${manifest.commit} changed=$changed rejected=${desktopUpdate.isRejected(manifest)}")
+        logLaunch("rootfs-extracted")
+        // Never mix a new native overlay with the old guest's libraries. A
+        // complete dependency migration must finish before either is updated.
+        var desktopUpdate: DesktopUpdate? = null
+        if (!GuestRuntimeAccess.matchesTarget(this)) {
+            if (!GuestRuntimeAccess.bootReady(this)) {
+                showError(getString(R.string.guest_update_restart))
+                return false
             }
+            if (GuestRuntimeAccess.rejected(this)) {
+                showSessionProblem(getString(R.string.guest_update_retry))
+                return false
+            }
+            showProgress(getString(R.string.updating_desktop))
+            progressBar.isIndeterminate = true
+            // A foreground service must be started from the visible launcher.
+            while (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) delay(100)
+            val progressUpdates = lifecycleScope.launch {
+                while (true) {
+                    statusText.text = guestUpdateProgressText()
+                    delay(1000)
+                }
+            }
+            try {
+                GuestUpdateService.start(this)
+                rootfsDir = runInterruptible(Dispatchers.IO) {
+                    GuestRuntimeAccess.prepare(applicationContext) { clone ->
+                        desktopUpdate = installGuestPayload(clone, requireCurrentDesktop = true)
+                    }
+                }
+                logLaunch("guest-migrated root=${rootfsDir.name}")
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                android.util.Log.e("Phoshdroid", "Guest package update failed", error)
+                showSessionProblem(getString(R.string.guest_update_retry))
+                return false
+            } finally {
+                progressUpdates.cancel()
+                GuestUpdateService.stop(applicationContext)
+            }
+        }
+        try {
+            if (desktopUpdate == null) desktopUpdate = withContext(Dispatchers.IO) { installGuestPayload(rootfsDir) }
         } catch (error: Exception) {
             android.util.Log.e("Phoshdroid", "Desktop update failed", error)
             showError(getString(R.string.error_desktop_update))
             return false
         }
-        // Guest scripts travel with the APK (H13): the packager's overlay files
-        // are assets of this build, so rewrite whatever differs under the
-        // guest's /etc/phoshdroid before SessionPrep reads the prefix. A failure
-        // here is logged, never fatal — a launch that dies here is worse than an
-        // old script set.
-        if (File(rootfsDir, ".extraction_complete").exists()) {
-            try {
-                withContext(Dispatchers.IO) {
-                    val overlay = GuestOverlayAssets(assets)
-                    val files = overlay.manifest()
-                    val changed = GuestOverlay.sync(files, rootfsDir, overlay::open)
-                    logLaunch("guest-overlay files=${files.size} changed=${changed.size}")
-                    changed.forEach { logLaunch("guest-overlay updated $it") }
-                }
-            } catch (e: Exception) {
-                android.util.Log.w("Phoshdroid", "launch: guest-overlay failed: ${e.message}", e)
-            }
-        }
+        val installedDesktop = checkNotNull(desktopUpdate)
+        val requireMarker = installedDesktop.pending || GuestRuntimeAccess.pending(this)
+        // Do not launch a new desktop behind another foreground app after a long download.
+        while (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) delay(100)
 
         // Phase 3: Set up rootfs for proot (bypass proot-distro, call proot directly)
         statusText.text = getString(R.string.preparing_desktop)
@@ -626,6 +687,9 @@ class LauncherActivity : AppCompatActivity() {
 
         // Ensure shared tmp dir exists for the Wayland socket and X11 socket
         File(prefixDir, "tmp").mkdirs()
+        withContext(Dispatchers.IO) {
+            com.phoshdroid.app.proot.ProotLinkStorage.prepare(rootfsDir)
+        }
 
         // Phase 4 is gone: the guest session runs as uid 1000 (proot -i), so
         // there is no root-side prep script to feed. The launcher prepares the
@@ -830,17 +894,18 @@ class LauncherActivity : AppCompatActivity() {
         // the ready marker, or the fallback for a guest image that has no marker
         // writer. The old probe treated any `hypr/<instance>` directory as ready,
         // so a leftover from the previous run made it return at once.
-        val decision = waitForDesktopReady(File(prefixDir, "tmp/omarchy-runtime"), desktopUpdate.pending)
+        val decision = waitForDesktopReady(File(prefixDir, "tmp/omarchy-runtime"), requireMarker)
         logLaunch("ready ${decision.reason.name.lowercase()}")
-        if (!decision.ready || (desktopUpdate.pending && decision.reason != ReadyReason.MARKER)) {
+        if (!decision.ready || (requireMarker && decision.reason != ReadyReason.MARKER)) {
             // A blank display is worse than an error screen: stop the
             // half-started session, say what went wrong and let the user retry.
             // The old path handed over anyway and left the user staring at a
             // display nothing drew on.
             val reason = decision.reason.name.lowercase()
             logLaunch("failed $reason")
-            if (ProotService.isDesktopRunning()) {
-                ProotService.stop(this)
+            runInterruptible(Dispatchers.IO) {
+                if (ProotService.isDesktopRunning()) ProotService.stopAndAwait(applicationContext)
+                GuestRuntimeAccess.rejectUnconfirmed(applicationContext)
             }
             // A guest that died during this launch is told by its exit code, like the ended screen.
             when (
@@ -859,7 +924,10 @@ class LauncherActivity : AppCompatActivity() {
             return false
         }
 
-        withContext(Dispatchers.IO) { desktopUpdate.confirmBoot() }
+        withContext(Dispatchers.IO) {
+            installedDesktop.confirmBoot()
+            GuestRuntimeAccess.confirmBoot(applicationContext)
+        }
 
         android.util.Log.e("Phoshdroid", "Launching X11 activity...")
         // Hand over only from RESUMED. A permission dialog pauses the
@@ -876,6 +944,21 @@ class LauncherActivity : AppCompatActivity() {
         }
         forwardToMainActivity()
         return true
+    }
+
+    /** A native overlay failure is fatal: running mixed ABI files is not a fallback. */
+    private fun installGuestPayload(root: File, requireCurrentDesktop: Boolean = false): DesktopUpdate {
+        val update = DesktopUpdate(root)
+        val manifest = assets.open("desktop.properties").use(DesktopUpdate.Manifest::read)
+        val changed = update.install(manifest) { assets.open("desktop.bin") }
+        // A migrated package cohort must boot its matching desktop. A regular
+        // desktop-only update retains the established prior-desktop fallback.
+        if (requireCurrentDesktop) check(!update.isRejected(manifest)) { "The desktop payload failed its previous boot" }
+        val overlay = GuestOverlayAssets(assets)
+        val files = overlay.manifest()
+        val synced = GuestOverlay.sync(files, root, overlay::open)
+        logLaunch("desktop-update version=${manifest.version} changed=$changed overlay=${synced.size}")
+        return update
     }
 
     /**
@@ -942,11 +1025,7 @@ class LauncherActivity : AppCompatActivity() {
             Thread({
                 android.os.Looper.prepare()
                 try {
-                    val ctor =
-                        com.termux.x11.CmdEntryPoint::class.java
-                            .getDeclaredConstructor(Array<String>::class.java)
-                    ctor.isAccessible = true
-                    ctor.newInstance(arrayOf(":0"))
+                    com.termux.x11.CmdEntryPoint.startEmbedded(applicationContext, arrayOf(":0"))
                     android.util.Log.e("Phoshdroid", "X11 server running with Looper")
                     android.os.Looper.loop() // Keep alive for work queue processing
                 } catch (e: Throwable) {
@@ -1066,6 +1145,7 @@ class LauncherActivity : AppCompatActivity() {
         }
 
     private fun showProgress(message: String) {
+        statusText.visibility = View.VISIBLE
         statusText.text = message
         progressBar.visibility = View.VISIBLE
         progressBar.progress = 0
@@ -1135,9 +1215,6 @@ class LauncherActivity : AppCompatActivity() {
         // starting a second server on :0.
         @Volatile
         private var xServerStarted = false
-
-        /** How long a START waits for the previous session to die before carrying on. */
-        private const val PREVIOUS_SESSION_STOP_TIMEOUT_MS = 5_000L
 
         /**
          * Clears the desktop bootstrap-completed flag when the desktop session ends

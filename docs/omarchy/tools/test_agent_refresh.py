@@ -107,11 +107,11 @@ class AgentRefreshTest(unittest.TestCase):
         self.assertEqual(9, len(self.records()))
         self.assertTrue({"provider00", "provider03", "provider08"}.isdisjoint(self.records()))
 
-    def test_native_refresh_retains_parallel_collection(self):
+    def test_native_refresh_retains_current_mainline_two_worker_limit(self):
         self.collectors(8)
         result, events, peak = self.run_update(OMARCHY_PROOT="0", REFRESH_TEST_DELAY="0.2")
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertGreater(peak, 2)
+        self.assertEqual(2, peak)
         self.assertEqual(8, len(self.records()))
 
 

@@ -1,0 +1,34 @@
+{
+  "format": 1,
+  "compiler": "Clang 23.1.5 on x86_64 Linux",
+  "tools": [
+    {
+      "name": "ninja",
+      "version": "1.13.2-3",
+      "url": "https://mirror.omarchy.org/extra/os/x86_64/ninja-1.13.2-3-x86_64.pkg.tar.zst",
+      "sha256": "19e12c1a169d27e427c3fa678ed3573825ac2a1043c6d47dd96e76ec3d34236c",
+      "signature": "gpgv: Signature made Sat Feb 14 14:11:53 2026 PST\ngpgv:                using EDDSA key EB3D764FF5D87E0818A3E0E5F05E8C12131AEB5E\ngpgv: Good signature from \"Carl Smedstad <carsme@archlinux.org>\"\n"
+    },
+    {
+      "name": "python-tqdm",
+      "version": "4.70.1-1",
+      "url": "https://mirror.omarchy.org/extra/os/x86_64/python-tqdm-4.70.1-1-any.pkg.tar.zst",
+      "sha256": "92c4b146a00e268855373e9c93e974d162ae5b580d37a3a138f36ca8d8ae581b",
+      "signature": "gpgv: Signature made Fri Sep 11 02:39:06 2026 PDT\ngpgv:                using RSA key 262A58EC6C51F7EA395B2E2DFDC3040B92ACA748\ngpgv: Good signature from \"Robin Candau <antiz@archlinux.org>\"\n"
+    },
+    {
+      "name": "meson",
+      "version": "1.12.1-2",
+      "url": "https://mirror.omarchy.org/extra/os/x86_64/meson-1.12.1-2-any.pkg.tar.zst",
+      "sha256": "d7dd6a03661d12e52b739381f5290579bcc79189316513c1000a7c6cb3f2f900",
+      "signature": "gpgv: Signature made Fri Oct  2 07:27:15 2026 PDT\ngpgv:                using EDDSA key 83BC8889351B5DEBBB68416EB8AC08600F108CDF\ngpgv: Good signature from \"Jan Alexander Steffens (heftig) <jan.steffens@gmail.com>\"\ngpgv:                 aka \"Jan Alexander Steffens (heftig) <heftig@archlinux.org>\"\n"
+    },
+    {
+      "name": "lld",
+      "version": "23.1.5-1",
+      "url": "https://mirror.omarchy.org/extra/os/x86_64/lld-23.1.5-1-x86_64.pkg.tar.zst",
+      "sha256": "48f8e5b8c14b30bfb8a22a67303b1fa4204535f0793a386432a57227d3d2ecb2",
+      "signature": "gpgv: Signature made Mon Nov  9 10:08:53 2026 PST\ngpgv:                using EDDSA key 2191B89431BAC0A8B96DE93D244740D17C7FD0EC\ngpgv: Good signature from \"Leonidas Spyropoulos <artafinde@gmail.com>\"\ngpgv:                 aka \"Leonidas Spyropoulos (Arch Linux Packager key) <artafinde@archlinux.org>\"\n"
+    }
+  ]
+}

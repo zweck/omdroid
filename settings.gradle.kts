@@ -30,9 +30,9 @@ include(":termux-shared")
 project(":termux-shared").projectDir = file("termux-app/termux-shared")
 
 // Termux:X11 shell-loader stub (compile-only dep of termux-x11-app)
-include(":shell-loader:stub")
-project(":shell-loader:stub").projectDir = file("termux-x11/shell-loader/stub")
+include(":termux-x11-stub")
+project(":termux-x11-stub").projectDir = file("termux-x11/shell-loader/stub")
 
 // Termux:X11 Wayland compositor
 include(":termux-x11-app")
-project(":termux-x11-app").projectDir = file("termux-x11/app")
+project(":termux-x11-app").projectDir = file("termux-x11/lorie")

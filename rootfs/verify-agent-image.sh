@@ -43,7 +43,8 @@ esac
 work="$(mktemp -d "${TMPDIR:-/tmp}/verify-agent-image.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 members="$work/members.txt"
-tar "${tar_codec[@]}" -tf "$image" > "$members"
+tar "${tar_codec[@]}" -tf "$image" > "$work/raw-members.txt"
+sed 's#^\(\./\)\{0,1\}#./#' "$work/raw-members.txt" > "$members"
 total="$(wc -l < "$members")"
 
 fail=0
@@ -61,7 +62,7 @@ required=(
     # pip is bootstrapped offline at session start from this bundled wheel, and git is the one
     # tool the agent is expected to have for real work; both are cheap assertions that the
     # strip list has not quietly taken them away again.
-    ./usr/lib/python3.14/ensurepip/_bundled/pip-26.2.1-py3-none-any.whl
+    ./usr/lib/python3.14/ensurepip/_bundled/pip-26.2.2-py3-none-any.whl
     ./usr/bin/git
     ./usr/bin/tee
     ./usr/lib/python3.14/http/server.py
@@ -91,13 +92,28 @@ for member in "${required[@]}"; do
 done
 [ "$missing" -eq 0 ] && pass "all ${#required[@]} required members present (python3, bash, ai tree, fake-proc, fake root, freedreno ICD)"
 
+# The descriptor must name the relocated driver, not the distro's /usr/lib.
+icd_manifest="$(grep -E '^(\./)?opt/omarchy-android/mesa/freedreno_icd\.json$' "$work/raw-members.txt")"
+if [ -n "$icd_manifest" ]; then
+    tar "${tar_codec[@]}" -xOf "$image" "$icd_manifest" > "$work/icd.json"
+    if python3 -c 'import json, sys; assert json.load(open(sys.argv[1]))["ICD"]["library_path"] == "/opt/omarchy-android/mesa/root/usr/lib/libvulkan_freedreno.so"' "$work/icd.json"; then
+        pass "freedreno descriptor names the bundled driver"
+    else
+        bad "freedreno descriptor does not name the bundled driver"
+    fi
+fi
+
 # Fake root: the sudo on PATH must be a link to the client, made the same way
 # as in the desktop image, and the client must be executable because it runs
 # through that link (the broker is started as python3 omdroid-rootd.py and the
 # transport is imported, so their modes do not matter).
-shim_listing="$(tar "${tar_codec[@]}" -tvf "$image" ./usr/local/bin/sudo ./etc/phoshdroid/sudo 2>/dev/null || true)"
-link_line="$(printf '%s\n' "$shim_listing" | grep -E ' \./usr/local/bin/sudo -> ' || true)"
-shim_line="$(printf '%s\n' "$shim_listing" | grep -E ' \./etc/phoshdroid/sudo$' || true)"
+mapfile -t shim_members < <(grep -E '^(\./)?(usr/local/bin/sudo|etc/phoshdroid/sudo)$' "$work/raw-members.txt")
+shim_listing=""
+if [ "${#shim_members[@]}" -gt 0 ]; then
+    shim_listing="$(tar "${tar_codec[@]}" -tvf "$image" "${shim_members[@]}" 2>/dev/null || true)"
+fi
+link_line="$(printf '%s\n' "$shim_listing" | grep -E ' (\./)?usr/local/bin/sudo -> ' || true)"
+shim_line="$(printf '%s\n' "$shim_listing" | grep -E ' (\./)?etc/phoshdroid/sudo$' || true)"
 if [ "${link_line:0:1}" = "l" ] && [ "${link_line##* -> }" = "/etc/phoshdroid/sudo" ]; then
     pass "/usr/local/bin/sudo is a symlink to /etc/phoshdroid/sudo"
 else
@@ -127,7 +143,8 @@ if ! grep -Fxq -- "$icd" "$members"; then
 elif ! command -v readelf >/dev/null 2>&1; then
     echo "SKIP freedreno ICD dependency check (readelf not installed)"
 else
-    tar "${tar_codec[@]}" -xf "$image" -C "$work" "$icd"
+    archive_icd="$(grep -E '^(\./)?opt/omarchy-android/mesa/root/usr/lib/libvulkan_freedreno\.so$' "$work/raw-members.txt")"
+    tar "${tar_codec[@]}" -xf "$image" -C "$work" "$archive_icd"
     unresolved=0
     while IFS= read -r lib; do
         [ -n "$lib" ] || continue
@@ -146,7 +163,9 @@ fi
 # contains the letters does not count; the ALSA UCM profile named CAGE-PRO is
 # stripped by the packager for exactly this check.
 for token in cage hyprland quickshell chromium noto-cjk vapoursynth; do
-    hits="$(grep -Ei -- "(^|/)${token}([^a-z0-9]|$)" "$members" || true)"
+    # License notices are retained with the signed runtime's metadata, even
+    # when their component is removed from this image. They are not programs.
+    hits="$(grep -Ev '^\./usr/share/licenses/' "$members" | grep -Ei -- "(^|/)${token}([^a-z0-9]|$)" || true)"
     if [ -z "$hits" ]; then
         pass "no $token path"
     else

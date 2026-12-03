@@ -3,7 +3,7 @@ package com.phoshdroid.app.proot
 import java.io.File
 
 /** One native Android audio output owned by the guest service, at unity gain. */
-class NativeAudio(private val prefix: File, private val log: (String) -> Unit) {
+class NativeAudio(private val prefix: File, private val directory: File, private val log: (String) -> Unit) {
     private var process: Process? = null
 
     @Synchronized fun start() {
@@ -14,7 +14,6 @@ class NativeAudio(private val prefix: File, private val log: (String) -> Unit) {
             return
         }
         // Outside the guest's shared /tmp: its symlinks cannot redirect host log/state writes.
-        val directory = File(prefix.parentFile, "audio")
         val runtime = File(directory, "run").apply { mkdirs() }
         val state = File(directory, "state").apply { mkdirs() }
         val config = File(directory, "config").apply { mkdirs() }

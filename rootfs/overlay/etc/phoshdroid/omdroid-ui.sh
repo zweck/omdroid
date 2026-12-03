@@ -258,8 +258,8 @@ shell_json_apply() { # mobile|desktop
 }
 
 # ----------------------------------------------------------- Hyprland rules --
-# One marked block appended to the user's looknfeel.lua (additive, never a
-# rewrite of existing lines) and removed whole on desktop.
+# One marked block in the user's looknfeel.lua: append on first use, update
+# in place thereafter, and remove whole on desktop. Keep other rules in order.
 
 look_begin='-- >>> omdroid mobile ui >>>'
 look_end='-- <<< omdroid mobile ui <<<'

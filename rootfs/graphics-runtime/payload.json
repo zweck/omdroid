@@ -1,0 +1,1516 @@
+{
+  "format": 1,
+  "sha256": "8a7de65bfdb0a23048793551bec95066d4ce7a82bb8ea0fdf9de0100b3372038",
+  "bytes": 63950604,
+  "graphics_manifest_sha256": "130103531c21342ff1a6d3aaa97f51cdbf3da12740f87f4007f1916facca5170",
+  "build_inputs": {
+    "format": 1,
+    "source": {
+      "format": 1,
+      "components": {
+        "hyprland": {
+          "version": "0.57.2",
+          "archive": "hyprland-0.57.2.tar.gz",
+          "archive_sha256": "0cdb163cb560bef78b24a9b54d23a5ebe96028a614eb215ea13ecfcc82d305fb",
+          "patch": "patches/hyprland.patch",
+          "patch_sha256": "b3502111b76b6713ef3e4daa60f7fcf56a5aeb9c6f20711c94228adab68d2ec8",
+          "note": "Includes current Omarchy packaging changes plus Android port; aquamarine includes the tested cap-log fix.",
+          "upstream_sha": "11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947",
+          "patched_sha": "7cbca81a6eb5f81c0867d29ed59886b50e82b584",
+          "git_bundle": "hyprland-android.bundle",
+          "git_bundle_sha256": "eba5378b859bfa5f1198d93c74ec127c92feb9e83c474debd0d00d5d87676828",
+          "source_url": "https://github.com/hyprwm/Hyprland.git"
+        },
+        "aquamarine": {
+          "version": "0.16.0",
+          "archive": "aquamarine-0.16.0.tar.gz",
+          "archive_sha256": "42339c3096c9de6582c0d71bc86b7e63334a3faf6a2b917d385ad093caf66c3c",
+          "patch": "patches/aquamarine.patch",
+          "patch_sha256": "c08f789ce8990607c36a95d00cd2d693dd9bbb8fa1a1ce75ebe00d8a5d55bf6d",
+          "note": "Includes current Omarchy packaging changes plus Android port; aquamarine includes the tested cap-log fix.",
+          "source_url": "https://codeload.github.com/hyprwm/aquamarine/tar.gz/refs/tags/v0.16.0"
+        },
+        "titlebars": {
+          "version": "0.7.2",
+          "archive": "omarchy-hyprland-titlebars-0.7.2.tar.gz",
+          "archive_sha256": "2b91af42819c884a221a9df7d5c012bb5d1da1b38f1c90161f47e398200497bb",
+          "patch": "patches/titlebars.patch",
+          "patch_sha256": "d28b7ef07a607e9d2aeecfd040d6874d8bb0431280f109d0bdec607fe2e14342",
+          "changed_files": [
+            "CMakeLists.txt",
+            "barDeco.cpp"
+          ],
+          "source_url": "https://codeload.github.com/omacom/omarchy-hyprland-titlebars/tar.gz/refs/tags/v0.7.2"
+        },
+        "mesa": {
+          "sha": "02f1b6a44612f40ef40329476edf5e35b344e5ee",
+          "branch": "dev/adreno-main",
+          "version": "27.0.0-devel",
+          "sha256": "e1860daf3c9521eafbeedef3c0b3d2737ff32f4693089bc07c0587f883189cfc",
+          "url": "https://codeload.github.com/lfdevs/mesa-for-android-container/tar.gz/02f1b6a44612f40ef40329476edf5e35b344e5ee"
+        },
+        "cursor": {
+          "fix_commit": "81dcfe6bdf5f9e859dd2f5815bbc6a3b6b5d274f",
+          "pull_request": "https://github.com/zweck/omdroid/pull/72",
+          "api": "0.2",
+          "hyprland_patched_sha": "7cbca81a6eb5f81c0867d29ed59886b50e82b584",
+          "files": {
+            "cursor_buffer_access.hpp": "043b118cbc94560bf58dc331a4f77c6d37b531606faaef6e49789be5e34c718e",
+            "cursor_focus_core.cpp": "47cc7845558a579f868db38f6fce221d1c066c58b1fc5ea2dc8f97b6f122b483",
+            "cursor_focus_core.hpp": "bbae149b3a9f71b3c3010df90db82064a1dd83cc27e1f5b4dd7f4c89cab465f4",
+            "omdroid-text-focus-cursor.cpp": "29a130419416df4b8b2bfe6e11971a47f79e9013eadc60f65824453b4553b50b",
+            "selftest.cpp": "3ceaa4a2a28e753582a8f53a0a6b37c93cc1156ede1abae948db6371cdce2fc1",
+            "xfixes_watcher.cpp": "9427b9e998d46770a7a00f279ab7d309d58d88cf79bc0c15f6af3b0270b217de",
+            "xfixes_watcher.hpp": "c7e771751678579ed0aed48d8abf2673cedcabf7796165aa82f713874539419e"
+          }
+        }
+      },
+      "path_remapping": {
+        "builder": "rootfs/graphics-runtime/build.py",
+        "components": [
+          "aquamarine",
+          "cursor"
+        ],
+        "flags": [
+          "-ffile-prefix-map",
+          "-fmacro-prefix-map"
+        ]
+      }
+    },
+    "artifacts": [
+      {
+        "path": "etc/phoshdroid/bin/omdroid-text-focus-cursor.so",
+        "sha256": "4990c168a57229576cd9152fb18245fb2de4284e68954966f2b057c3a9b9a8dd",
+        "needed": [
+          "libxcb-xfixes.so.0",
+          "libxcb.so.1",
+          "libstdc++.so.6",
+          "libm.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld-linux-aarch64.so.1"
+        ],
+        "soname": []
+      },
+      {
+        "path": "etc/phoshdroid/lib/libaquamarine.so.15",
+        "sha256": "23b8a849b88cdfbdcfeb9da30a7087c0cc26b812ac36236f2e1b0695fdf2a001",
+        "needed": [
+          "libEGL.so.1",
+          "libGLESv2.so.2",
+          "libvulkan.so.1",
+          "libseat.so.1",
+          "libinput.so.10",
+          "libwayland-client.so.0",
+          "libm.so.6",
+          "libhyprutils.so.13",
+          "libpixman-1.so.0",
+          "libdrm.so.2",
+          "libgbm.so.1",
+          "libudev.so.1",
+          "libdisplay-info.so.3",
+          "libstdc++.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld-linux-aarch64.so.1"
+        ],
+        "soname": [
+          "libaquamarine.so.15"
+        ]
+      },
+      {
+        "path": "opt/omarchy-android/aquamarine/lib/libaquamarine.so.0.16.0",
+        "sha256": "23b8a849b88cdfbdcfeb9da30a7087c0cc26b812ac36236f2e1b0695fdf2a001",
+        "needed": [
+          "libEGL.so.1",
+          "libGLESv2.so.2",
+          "libvulkan.so.1",
+          "libseat.so.1",
+          "libinput.so.10",
+          "libwayland-client.so.0",
+          "libm.so.6",
+          "libhyprutils.so.13",
+          "libpixman-1.so.0",
+          "libdrm.so.2",
+          "libgbm.so.1",
+          "libudev.so.1",
+          "libdisplay-info.so.3",
+          "libstdc++.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld-linux-aarch64.so.1"
+        ],
+        "soname": [
+          "libaquamarine.so.15"
+        ]
+      },
+      {
+        "path": "opt/omarchy-android/hyprland/bin/Hyprland",
+        "sha256": "ab55c95ade590bb5a0e355a1c4bb15bb6d85e6be40bfb27c8423e7bd82cc9540",
+        "needed": [
+          "libxcb-icccm.so.4",
+          "libxcb-composite.so.0",
+          "libxcb-xfixes.so.0",
+          "libxcb-render.so.0",
+          "libxcb-res.so.0",
+          "libxcb-errors.so.0",
+          "libxcb.so.1",
+          "libaquamarine.so.15",
+          "libhyprlang.so.2",
+          "libhyprcursor.so.0",
+          "libhyprgraphics.so.6",
+          "libhyprutils.so.13",
+          "libGLESv2.so.2",
+          "libxkbcommon.so.0",
+          "libuuid.so.1",
+          "libwayland-server.so.0",
+          "libpangocairo-1.0.so.0",
+          "libpango-1.0.so.0",
+          "libcairo.so.2",
+          "libharfbuzz.so.0",
+          "libpixman-1.so.0",
+          "libXcursor.so.1",
+          "libdrm.so.2",
+          "libinput.so.10",
+          "libeis.so.1",
+          "libgbm.so.1",
+          "libgio-2.0.so.0",
+          "libgobject-2.0.so.0",
+          "libglib-2.0.so.0",
+          "libre2.so.11",
+          "libabsl_log_internal_check_op.so.2608.0.0",
+          "libabsl_leak_check.so.2608.0.0",
+          "libabsl_log_internal_conditions.so.2608.0.0",
+          "libabsl_log_internal_message.so.2608.0.0",
+          "libabsl_examine_stack.so.2608.0.0",
+          "libabsl_log_internal_format.so.2608.0.0",
+          "libabsl_log_internal_nullguard.so.2608.0.0",
+          "libabsl_log_internal_structured_proto.so.2608.0.0",
+          "libabsl_log_internal_log_sink_set.so.2608.0.0",
+          "libabsl_log_internal_globals.so.2608.0.0",
+          "libabsl_log_globals.so.2608.0.0",
+          "libabsl_log_sink.so.2608.0.0",
+          "libabsl_log_entry.so.2608.0.0",
+          "libabsl_log_internal_proto.so.2608.0.0",
+          "libabsl_strerror.so.2608.0.0",
+          "libabsl_vlog_config_internal.so.2608.0.0",
+          "libabsl_log_internal_fnmatch.so.2608.0.0",
+          "libabsl_flags_internal.so.2608.0.0",
+          "libabsl_flags_marshalling.so.2608.0.0",
+          "libabsl_flags_reflection.so.2608.0.0",
+          "libabsl_flags_private_handle_accessor.so.2608.0.0",
+          "libabsl_flags_commandlineflag.so.2608.0.0",
+          "libabsl_flags_commandlineflag_internal.so.2608.0.0",
+          "libabsl_flags_config.so.2608.0.0",
+          "libabsl_flags_program_name.so.2608.0.0",
+          "libabsl_raw_hash_set.so.2608.0.0",
+          "libabsl_cord.so.2608.0.0",
+          "libabsl_cordz_info.so.2608.0.0",
+          "libabsl_cord_internal.so.2608.0.0",
+          "libabsl_cordz_functions.so.2608.0.0",
+          "libabsl_cordz_handle.so.2608.0.0",
+          "libabsl_crc_cord_state.so.2608.0.0",
+          "libabsl_crc32c.so.2608.0.0",
+          "libabsl_crc_internal.so.2608.0.0",
+          "libabsl_base_cpu_detect.so.2608.0.0",
+          "libabsl_hashtablez_sampler.so.2608.0.0",
+          "libabsl_exponential_biased.so.2608.0.0",
+          "libabsl_hash.so.2608.0.0",
+          "libabsl_city.so.2608.0.0",
+          "libabsl_str_format_internal.so.2608.0.0",
+          "libabsl_synchronization.so.2608.0.0",
+          "libabsl_graphcycles_internal.so.2608.0.0",
+          "libabsl_kernel_timeout_internal.so.2608.0.0",
+          "libabsl_stacktrace.so.2608.0.0",
+          "libabsl_symbolize.so.2608.0.0",
+          "libabsl_debugging_internal.so.2608.0.0",
+          "libabsl_demangle_internal.so.2608.0.0",
+          "libabsl_demangle_rust.so.2608.0.0",
+          "libabsl_decode_rust_punycode.so.2608.0.0",
+          "libabsl_utf8_for_code_point.so.2608.0.0",
+          "libabsl_malloc_internal.so.2608.0.0",
+          "libabsl_time.so.2608.0.0",
+          "libabsl_civil_time.so.2608.0.0",
+          "libabsl_strings.so.2608.0.0",
+          "libabsl_strings_internal.so.2608.0.0",
+          "libabsl_hardening.so.2608.0.0",
+          "libabsl_int128.so.2608.0.0",
+          "libabsl_source_location.so.2608.0.0",
+          "libabsl_throw_delegate.so.2608.0.0",
+          "libabsl_time_zone.so.2608.0.0",
+          "libabsl_tracing_internal.so.2608.0.0",
+          "libabsl_base.so.2608.0.0",
+          "libabsl_raw_logging_internal.so.2608.0.0",
+          "libabsl_log_severity.so.2608.0.0",
+          "libabsl_spinlock_wait.so.2608.0.0",
+          "libmuparser.so.2",
+          "liblcms2.so.2",
+          "libcanberra.so.0",
+          "liblua.so.5.5",
+          "libm.so.6",
+          "libEGL.so.1",
+          "libGLX.so.0",
+          "libOpenGL.so.0",
+          "libglslang-default-resource-limits.so.16",
+          "libSPIRV.so.16",
+          "libglslang.so.16",
+          "libSPIRV-Tools-opt.so",
+          "libSPIRV-Tools.so",
+          "libstdc++.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld-linux-aarch64.so.1"
+        ],
+        "soname": []
+      },
+      {
+        "path": "opt/omarchy-android/hyprland/bin/hyprctl",
+        "sha256": "7f4942f7b7b4af32dbd9858fc3605302756e43a205138bf528359b5b883a0b31",
+        "needed": [
+          "libhyprutils.so.13",
+          "libhyprwire.so.3",
+          "libre2.so.11",
+          "libabsl_log_internal_check_op.so.2608.0.0",
+          "libabsl_leak_check.so.2608.0.0",
+          "libabsl_log_internal_conditions.so.2608.0.0",
+          "libabsl_log_internal_message.so.2608.0.0",
+          "libabsl_examine_stack.so.2608.0.0",
+          "libabsl_log_internal_format.so.2608.0.0",
+          "libabsl_log_internal_nullguard.so.2608.0.0",
+          "libabsl_log_internal_structured_proto.so.2608.0.0",
+          "libabsl_log_internal_log_sink_set.so.2608.0.0",
+          "libabsl_log_internal_globals.so.2608.0.0",
+          "libabsl_log_globals.so.2608.0.0",
+          "libabsl_log_sink.so.2608.0.0",
+          "libabsl_log_entry.so.2608.0.0",
+          "libabsl_log_internal_proto.so.2608.0.0",
+          "libabsl_strerror.so.2608.0.0",
+          "libabsl_vlog_config_internal.so.2608.0.0",
+          "libabsl_log_internal_fnmatch.so.2608.0.0",
+          "libabsl_flags_internal.so.2608.0.0",
+          "libabsl_flags_marshalling.so.2608.0.0",
+          "libabsl_flags_reflection.so.2608.0.0",
+          "libabsl_flags_private_handle_accessor.so.2608.0.0",
+          "libabsl_flags_commandlineflag.so.2608.0.0",
+          "libabsl_flags_commandlineflag_internal.so.2608.0.0",
+          "libabsl_flags_config.so.2608.0.0",
+          "libabsl_flags_program_name.so.2608.0.0",
+          "libabsl_raw_hash_set.so.2608.0.0",
+          "libabsl_cord.so.2608.0.0",
+          "libabsl_cordz_info.so.2608.0.0",
+          "libabsl_cord_internal.so.2608.0.0",
+          "libabsl_cordz_functions.so.2608.0.0",
+          "libabsl_cordz_handle.so.2608.0.0",
+          "libabsl_crc_cord_state.so.2608.0.0",
+          "libabsl_crc32c.so.2608.0.0",
+          "libabsl_crc_internal.so.2608.0.0",
+          "libabsl_base_cpu_detect.so.2608.0.0",
+          "libabsl_hashtablez_sampler.so.2608.0.0",
+          "libabsl_exponential_biased.so.2608.0.0",
+          "libabsl_hash.so.2608.0.0",
+          "libabsl_city.so.2608.0.0",
+          "libabsl_str_format_internal.so.2608.0.0",
+          "libabsl_synchronization.so.2608.0.0",
+          "libabsl_graphcycles_internal.so.2608.0.0",
+          "libabsl_kernel_timeout_internal.so.2608.0.0",
+          "libabsl_stacktrace.so.2608.0.0",
+          "libabsl_symbolize.so.2608.0.0",
+          "libabsl_debugging_internal.so.2608.0.0",
+          "libabsl_demangle_internal.so.2608.0.0",
+          "libabsl_demangle_rust.so.2608.0.0",
+          "libabsl_decode_rust_punycode.so.2608.0.0",
+          "libabsl_utf8_for_code_point.so.2608.0.0",
+          "libabsl_malloc_internal.so.2608.0.0",
+          "libabsl_time.so.2608.0.0",
+          "libabsl_civil_time.so.2608.0.0",
+          "libabsl_strings.so.2608.0.0",
+          "libabsl_strings_internal.so.2608.0.0",
+          "libabsl_hardening.so.2608.0.0",
+          "libabsl_int128.so.2608.0.0",
+          "libabsl_source_location.so.2608.0.0",
+          "libabsl_throw_delegate.so.2608.0.0",
+          "libabsl_time_zone.so.2608.0.0",
+          "libabsl_tracing_internal.so.2608.0.0",
+          "libabsl_base.so.2608.0.0",
+          "libabsl_raw_logging_internal.so.2608.0.0",
+          "libabsl_log_severity.so.2608.0.0",
+          "libabsl_spinlock_wait.so.2608.0.0",
+          "libreadline.so.8",
+          "libstdc++.so.6",
+          "libm.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld-linux-aarch64.so.1"
+        ],
+        "soname": []
+      },
+      {
+        "path": "opt/omarchy-android/hyprland/bin/hyprpm",
+        "sha256": "1a8b386d279bcd4a5254dc5361af95f7f3d644adfa161ae1651068a2524f07e1",
+        "needed": [
+          "libtomlplusplus.so.3",
+          "libhyprutils.so.13",
+          "libstdc++.so.6",
+          "libm.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld-linux-aarch64.so.1"
+        ],
+        "soname": []
+      },
+      {
+        "path": "opt/omarchy-android/hyprland/bin/start-hyprland",
+        "sha256": "2bbee6ab46169245d084945927cd3cd141e31f7473d1e902069a5598cfbb1607",
+        "needed": [
+          "libhyprutils.so.13",
+          "libstdc++.so.6",
+          "libm.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld-linux-aarch64.so.1"
+        ],
+        "soname": []
+      },
+      {
+        "path": "opt/omarchy-android/mesa/root/usr/lib/dri/libdril_dri.so",
+        "sha256": "25dcf355861af6a978a66128690469ed78553a6966c8a4372786497898631ea8",
+        "needed": [
+          "libgbm.so.1",
+          "libc.so.6",
+          "ld-linux-aarch64.so.1"
+        ],
+        "soname": [
+          "libdril_dri.so"
+        ]
+      },
+      {
+        "path": "opt/omarchy-android/mesa/root/usr/lib/gbm/dri_gbm.so",
+        "sha256": "31c088c86ca13c4c5e096d5180e824161aa23bc5d4f0b7262427cd63cdc14a44",
+        "needed": [
+          "libgallium-27.0.0-devel.so",
+          "libm.so.6",
+          "libdrm.so.2",
+          "libexpat.so.1",
+          "libc.so.6",
+          "ld-linux-aarch64.so.1"
+        ],
+        "soname": [
+          "dri_gbm.so"
+        ]
+      },
+      {
+        "path": "opt/omarchy-android/mesa/root/usr/lib/libEGL_mesa.so.0.0.0",
+        "sha256": "99c91aeec3260aad84fb82db7d95d7926114fc11a12901fa0ed41a08c48b9b21",
+        "needed": [
+          "libgallium-27.0.0-devel.so",
+          "libgbm.so.1",
+          "libexpat.so.1",
+          "libX11-xcb.so.1",
+          "libX11.so.6",
+          "libxcb.so.1",
+          "libxcb-randr.so.0",
+          "libxcb-xfixes.so.0",
+          "libxcb-shm.so.0",
+          "libdrm.so.2",
+          "libwayland-client.so.0",
+          "libm.so.6",
+          "libxcb-dri3.so.0",
+          "libxcb-present.so.0",
+          "libc.so.6",
+          "ld-linux-aarch64.so.1"
+        ],
+        "soname": [
+          "libEGL_mesa.so.0"
+        ]
+      },
+      {
+        "path": "opt/omarchy-android/mesa/root/usr/lib/libGLX_mesa.so.0.0.0",
+        "sha256": "7b254744e35672ea63be9fe511b5c3fc4072344cbba8da548fd0603b3154281a",
+        "needed": [
+          "libgallium-27.0.0-devel.so",
+          "libdrm.so.2",
+          "libm.so.6",
+          "libX11.so.6",
+          "libxcb-glx.so.0",
+          "libxcb.so.1",
+          "libX11-xcb.so.1",
+          "libXext.so.6",
+          "libXxf86vm.so.1",
+          "libxcb-shm.so.0",
+          "libexpat.so.1",
+          "libxcb-present.so.0",
+          "libxcb-dri3.so.0",
+          "libxcb-xfixes.so.0",
+          "libc.so.6",
+          "ld-linux-aarch64.so.1"
+        ],
+        "soname": [
+          "libGLX_mesa.so.0"
+        ]
+      },
+      {
+        "path": "opt/omarchy-android/mesa/root/usr/lib/libgallium-27.0.0-devel.so",
+        "sha256": "8db553cede0cad6acffa3339420aa15bb6e9c42594de4481535976e46b86495a",
+        "needed": [
+          "libdrm.so.2",
+          "libLLVM.so.23.1",
+          "libexpat.so.1",
+          "libz.so.1",
+          "libm.so.6",
+          "libzstd.so.1",
+          "libSPIRV-Tools.so",
+          "libsensors.so.5",
+          "libxcb.so.1",
+          "libxcb-dri3.so.0",
+          "libxcb-present.so.0",
+          "libxcb-xfixes.so.0",
+          "libxcb-sync.so.1",
+          "libstdc++.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld-linux-aarch64.so.1"
+        ],
+        "soname": [
+          "libgallium-27.0.0-devel.so"
+        ]
+      },
+      {
+        "path": "opt/omarchy-android/mesa/root/usr/lib/libgbm.so.1.0.0",
+        "sha256": "70bbbfe1098692372ad6d7ef3a188ff9567c2ecc4161c2fd58f0e595e91b4fe6",
+        "needed": [
+          "libdrm.so.2",
+          "libc.so.6",
+          "ld-linux-aarch64.so.1"
+        ],
+        "soname": [
+          "libgbm.so.1"
+        ]
+      },
+      {
+        "path": "opt/omarchy-android/mesa/root/usr/lib/libvulkan_freedreno.so",
+        "sha256": "552f15bdb5ea6ebee1778ce6e89c3a29c18e80336ee51fcf88a741c507a82fdf",
+        "needed": [
+          "libm.so.6",
+          "libz.so.1",
+          "libzstd.so.1",
+          "libdrm.so.2",
+          "libxcb-dri3.so.0",
+          "libwayland-client.so.0",
+          "libxcb.so.1",
+          "libX11-xcb.so.1",
+          "libxcb-present.so.0",
+          "libxcb-xfixes.so.0",
+          "libxcb-sync.so.1",
+          "libxcb-randr.so.0",
+          "libxcb-shm.so.0",
+          "libxshmfence.so.1",
+          "libxcb-keysyms.so.1",
+          "libdisplay-info.so.3",
+          "libSPIRV-Tools-opt.so",
+          "libSPIRV-Tools.so",
+          "libudev.so.1",
+          "libexpat.so.1",
+          "libstdc++.so.6",
+          "libc.so.6",
+          "ld-linux-aarch64.so.1"
+        ],
+        "soname": [
+          "libvulkan_freedreno.so"
+        ]
+      },
+      {
+        "path": "usr/lib/omarchy-hyprland-titlebars/titlebars.so",
+        "sha256": "824a1aa55bbd0dabae3e645cbcde010d68e4bec5147f0ebea525d74dba0cc161",
+        "needed": [
+          "libaquamarine.so.15",
+          "libhyprcursor.so.0",
+          "libhyprlang.so.2",
+          "libEGL.so.1",
+          "libxcb-icccm.so.4",
+          "libxcb-composite.so.0",
+          "libxcb-xfixes.so.0",
+          "libxcb-res.so.0",
+          "libxcb-errors.so.0",
+          "libhyprgraphics.so.6",
+          "libhyprutils.so.13",
+          "libGLESv2.so.2",
+          "libpangocairo-1.0.so.0",
+          "libpango-1.0.so.0",
+          "libcairo.so.2",
+          "libxcb-render.so.0",
+          "libxcb.so.1",
+          "libharfbuzz.so.0",
+          "libgobject-2.0.so.0",
+          "libglib-2.0.so.0",
+          "libdrm.so.2",
+          "libinput.so.10",
+          "libudev.so.1",
+          "libpixman-1.so.0",
+          "libwayland-server.so.0",
+          "libm.so.6",
+          "libxkbcommon.so.0",
+          "libstdc++.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld-linux-aarch64.so.1"
+        ],
+        "soname": [
+          "titlebars.so"
+        ]
+      }
+    ],
+    "dependencies": [
+      {
+        "soname": "ld-linux-aarch64.so.1",
+        "package": "glibc",
+        "version": "2.43+r22+g8362e8ce10b2-2",
+        "dependency": "glibc>=2.43+r22+g8362e8ce10b2-2",
+        "reason": "glibc backward-compatible ABI"
+      },
+      {
+        "soname": "libEGL.so.1",
+        "package": "libglvnd",
+        "version": "1.7.0-3",
+        "dependency": "libEGL.so=1-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libGLESv2.so.2",
+        "package": "libglvnd",
+        "version": "1.7.0-3",
+        "dependency": "libGLESv2.so=2-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libGLX.so.0",
+        "package": "libglvnd",
+        "version": "1.7.0-3",
+        "dependency": "libGLX.so=0-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libLLVM.so.23.1",
+        "package": "llvm-libs",
+        "version": "23.1.5-1.2",
+        "dependency": "libLLVM.so=23.1-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libOpenGL.so.0",
+        "package": "libglvnd",
+        "version": "1.7.0-3",
+        "dependency": "libOpenGL.so=0-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libSPIRV-Tools-opt.so",
+        "package": "spirv-tools",
+        "version": "1:1.4.363.0-1",
+        "dependency": "spirv-tools=1:1.4.363.0-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libSPIRV-Tools.so",
+        "package": "spirv-tools",
+        "version": "1:1.4.363.0-1",
+        "dependency": "spirv-tools=1:1.4.363.0-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libSPIRV.so.16",
+        "package": "glslang",
+        "version": "1:1.4.363.0-1",
+        "dependency": "glslang=1:1.4.363.0-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libX11-xcb.so.1",
+        "package": "libx11",
+        "version": "1.8.14-1",
+        "dependency": "libx11=1.8.14-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libX11.so.6",
+        "package": "libx11",
+        "version": "1.8.14-1",
+        "dependency": "libx11=1.8.14-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libXcursor.so.1",
+        "package": "libxcursor",
+        "version": "1.2.3-1",
+        "dependency": "libxcursor=1.2.3-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libXext.so.6",
+        "package": "libxext",
+        "version": "1.3.7-1",
+        "dependency": "libxext=1.3.7-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libXxf86vm.so.1",
+        "package": "libxxf86vm",
+        "version": "1.1.7-1",
+        "dependency": "libxxf86vm=1.1.7-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_base.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_base_cpu_detect.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_city.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_civil_time.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_cord.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_cord_internal.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_cordz_functions.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_cordz_handle.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_cordz_info.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_crc32c.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_crc_cord_state.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_crc_internal.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_debugging_internal.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_decode_rust_punycode.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_demangle_internal.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_demangle_rust.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_examine_stack.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_exponential_biased.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_flags_commandlineflag.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_flags_commandlineflag_internal.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_flags_config.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_flags_internal.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_flags_marshalling.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_flags_private_handle_accessor.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_flags_program_name.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_flags_reflection.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_graphcycles_internal.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_hardening.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_hash.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_hashtablez_sampler.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_int128.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_kernel_timeout_internal.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_leak_check.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_log_entry.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_log_globals.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_log_internal_check_op.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_log_internal_conditions.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_log_internal_fnmatch.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_log_internal_format.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_log_internal_globals.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_log_internal_log_sink_set.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_log_internal_message.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_log_internal_nullguard.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_log_internal_proto.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_log_internal_structured_proto.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_log_severity.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_log_sink.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_malloc_internal.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_raw_hash_set.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_raw_logging_internal.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_source_location.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_spinlock_wait.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_stacktrace.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_str_format_internal.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_strerror.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_strings.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_strings_internal.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_symbolize.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_synchronization.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_throw_delegate.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_time.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_time_zone.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_tracing_internal.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_utf8_for_code_point.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libabsl_vlog_config_internal.so.2608.0.0",
+        "package": "abseil-cpp",
+        "version": "20260817.0-2",
+        "dependency": "abseil-cpp=20260817.0-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libc.so.6",
+        "package": "glibc",
+        "version": "2.43+r22+g8362e8ce10b2-2",
+        "dependency": "glibc>=2.43+r22+g8362e8ce10b2-2",
+        "reason": "glibc backward-compatible ABI"
+      },
+      {
+        "soname": "libcairo.so.2",
+        "package": "cairo",
+        "version": "1.18.6-1",
+        "dependency": "libcairo.so=2-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libcanberra.so.0",
+        "package": "libcanberra",
+        "version": "1:0.30+r2+gc0620e4-6",
+        "dependency": "libcanberra.so=0-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libdisplay-info.so.3",
+        "package": "libdisplay-info",
+        "version": "0.3.0-1",
+        "dependency": "libdisplay-info.so=3-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libdrm.so.2",
+        "package": "libdrm",
+        "version": "2.4.134-1",
+        "dependency": "libdrm=2.4.134-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libeis.so.1",
+        "package": "libei",
+        "version": "1.6.0-2",
+        "dependency": "libeis.so=1-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libexpat.so.1",
+        "package": "expat",
+        "version": "2.10.0-1",
+        "dependency": "libexpat.so=1-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libgcc_s.so.1",
+        "package": "libgcc",
+        "version": "16.1.1+r12+g301eb08fa2c5-1",
+        "dependency": "libgcc_s.so=1-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libgio-2.0.so.0",
+        "package": "glib2",
+        "version": "2.90.2-1",
+        "dependency": "libgio-2.0.so=0-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libglib-2.0.so.0",
+        "package": "glib2",
+        "version": "2.90.2-1",
+        "dependency": "libglib-2.0.so=0-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libglslang-default-resource-limits.so.16",
+        "package": "glslang",
+        "version": "1:1.4.363.0-1",
+        "dependency": "glslang=1:1.4.363.0-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libglslang.so.16",
+        "package": "glslang",
+        "version": "1:1.4.363.0-1",
+        "dependency": "glslang=1:1.4.363.0-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libgobject-2.0.so.0",
+        "package": "glib2",
+        "version": "2.90.2-1",
+        "dependency": "libgobject-2.0.so=0-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libharfbuzz.so.0",
+        "package": "harfbuzz",
+        "version": "15.2.0-1",
+        "dependency": "libharfbuzz.so=0-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libhyprcursor.so.0",
+        "package": "hyprcursor",
+        "version": "0.1.14-1",
+        "dependency": "libhyprcursor.so=0-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libhyprgraphics.so.6",
+        "package": "hyprgraphics",
+        "version": "0.7.0-1",
+        "dependency": "libhyprgraphics.so=6-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libhyprlang.so.2",
+        "package": "hyprlang",
+        "version": "0.6.8-5",
+        "dependency": "libhyprlang.so=2-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libhyprutils.so.13",
+        "package": "hyprutils",
+        "version": "0.14.4-1",
+        "dependency": "libhyprutils.so=13-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libhyprwire.so.3",
+        "package": "hyprwire",
+        "version": "0.3.1-3",
+        "dependency": "libhyprwire.so=3-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libinput.so.10",
+        "package": "libinput",
+        "version": "1.32.0-2",
+        "dependency": "libinput.so=10-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "liblcms2.so.2",
+        "package": "lcms2",
+        "version": "2.20-1",
+        "dependency": "liblcms2.so=2-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "liblua.so.5.5",
+        "package": "lua",
+        "version": "5.5.1-1",
+        "dependency": "lua=5.5.1-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libm.so.6",
+        "package": "glibc",
+        "version": "2.43+r22+g8362e8ce10b2-2",
+        "dependency": "glibc>=2.43+r22+g8362e8ce10b2-2",
+        "reason": "glibc backward-compatible ABI"
+      },
+      {
+        "soname": "libmuparser.so.2",
+        "package": "muparser",
+        "version": "2.3.5-2",
+        "dependency": "muparser=2.3.5-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libpango-1.0.so.0",
+        "package": "pango",
+        "version": "1:1.58.2-1",
+        "dependency": "libpango-1.0.so=0-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libpangocairo-1.0.so.0",
+        "package": "pango",
+        "version": "1:1.58.2-1",
+        "dependency": "libpangocairo-1.0.so=0-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libpixman-1.so.0",
+        "package": "pixman",
+        "version": "0.46.4-1.1",
+        "dependency": "libpixman-1.so=0-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libre2.so.11",
+        "package": "re2",
+        "version": "2:2025.11.05-6",
+        "dependency": "libre2.so=11-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libreadline.so.8",
+        "package": "readline",
+        "version": "8.3.6-1",
+        "dependency": "libreadline.so=8-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libseat.so.1",
+        "package": "seatd",
+        "version": "0.9.3-1",
+        "dependency": "libseat.so=1-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libsensors.so.5",
+        "package": "lm_sensors",
+        "version": "1:3.6.2-1",
+        "dependency": "libsensors.so=5-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libstdc++.so.6",
+        "package": "libstdc++",
+        "version": "16.1.1+r12+g301eb08fa2c5-1",
+        "dependency": "libstdc++.so=6-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libtomlplusplus.so.3",
+        "package": "tomlplusplus",
+        "version": "3.5.1-1",
+        "dependency": "libtomlplusplus.so=3-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libudev.so.1",
+        "package": "systemd-libs",
+        "version": "262.2-1",
+        "dependency": "libudev.so=1-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libuuid.so.1",
+        "package": "util-linux-libs",
+        "version": "2.42.4-1",
+        "dependency": "libuuid.so=1-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libvulkan.so.1",
+        "package": "vulkan-icd-loader",
+        "version": "1.4.363.0-1",
+        "dependency": "libvulkan.so=1-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libwayland-client.so.0",
+        "package": "wayland",
+        "version": "1.26.0-1",
+        "dependency": "libwayland-client.so=0-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libwayland-server.so.0",
+        "package": "wayland",
+        "version": "1.26.0-1",
+        "dependency": "libwayland-server.so=0-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libxcb-composite.so.0",
+        "package": "libxcb",
+        "version": "1.17.0-1",
+        "dependency": "libxcb=1.17.0-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libxcb-dri3.so.0",
+        "package": "libxcb",
+        "version": "1.17.0-1",
+        "dependency": "libxcb=1.17.0-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libxcb-errors.so.0",
+        "package": "xcb-util-errors",
+        "version": "1.0.1-2",
+        "dependency": "xcb-util-errors=1.0.1-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libxcb-glx.so.0",
+        "package": "libxcb",
+        "version": "1.17.0-1",
+        "dependency": "libxcb=1.17.0-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libxcb-icccm.so.4",
+        "package": "xcb-util-wm",
+        "version": "0.4.2-2",
+        "dependency": "xcb-util-wm=0.4.2-2",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libxcb-keysyms.so.1",
+        "package": "xcb-util-keysyms",
+        "version": "0.4.1-5",
+        "dependency": "xcb-util-keysyms=0.4.1-5",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libxcb-present.so.0",
+        "package": "libxcb",
+        "version": "1.17.0-1",
+        "dependency": "libxcb=1.17.0-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libxcb-randr.so.0",
+        "package": "libxcb",
+        "version": "1.17.0-1",
+        "dependency": "libxcb=1.17.0-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libxcb-render.so.0",
+        "package": "libxcb",
+        "version": "1.17.0-1",
+        "dependency": "libxcb=1.17.0-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libxcb-res.so.0",
+        "package": "libxcb",
+        "version": "1.17.0-1",
+        "dependency": "libxcb=1.17.0-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libxcb-shm.so.0",
+        "package": "libxcb",
+        "version": "1.17.0-1",
+        "dependency": "libxcb=1.17.0-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libxcb-sync.so.1",
+        "package": "libxcb",
+        "version": "1.17.0-1",
+        "dependency": "libxcb=1.17.0-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libxcb-xfixes.so.0",
+        "package": "libxcb",
+        "version": "1.17.0-1",
+        "dependency": "libxcb=1.17.0-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libxcb.so.1",
+        "package": "libxcb",
+        "version": "1.17.0-1",
+        "dependency": "libxcb=1.17.0-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libxkbcommon.so.0",
+        "package": "libxkbcommon",
+        "version": "1.13.2-1",
+        "dependency": "libxkbcommon.so=0-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libxshmfence.so.1",
+        "package": "libxshmfence",
+        "version": "1.3.3-1",
+        "dependency": "libxshmfence=1.3.3-1",
+        "reason": "no official SONAME provider; rebuild/revalidate with package changes"
+      },
+      {
+        "soname": "libz.so.1",
+        "package": "zlib",
+        "version": "1:1.4-1",
+        "dependency": "libz.so=1-64",
+        "reason": "official SONAME dependency"
+      },
+      {
+        "soname": "libzstd.so.1",
+        "package": "zstd",
+        "version": "1.6.0-1",
+        "dependency": "libzstd.so=1-64",
+        "reason": "official SONAME dependency"
+      }
+    ],
+    "configurations": [
+      {
+        "path": "opt/omarchy-android/mesa/freedreno_icd.json",
+        "sha256": "a741cc3378be5300487e88235b37b6f174d7a0649797958471d67d5a92a6e032"
+      }
+    ]
+  }
+}

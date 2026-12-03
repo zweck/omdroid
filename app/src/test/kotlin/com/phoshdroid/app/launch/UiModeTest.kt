@@ -86,7 +86,7 @@ class UiModeTest {
 
     @Test
     fun `a pinned mode is never overwritten by a dock or an undock`() {
-        pinFile.parentFile.mkdirs()
+        pinFile.parentFile!!.mkdirs()
         pinFile.writeText("mobile\n")
 
         val docked = UiModeFile(rootfs).apply(docked = true)
@@ -101,9 +101,9 @@ class UiModeTest {
 
     @Test
     fun `a pinned desktop survives an undock`() {
-        pinFile.parentFile.mkdirs()
+        pinFile.parentFile!!.mkdirs()
         pinFile.writeText("desktop")
-        modeFile.parentFile.mkdirs()
+        modeFile.parentFile!!.mkdirs()
         modeFile.writeText("desktop")
 
         val outcome = UiModeFile(rootfs).apply(docked = false)
@@ -115,7 +115,7 @@ class UiModeTest {
 
     @Test
     fun `a pin of auto is not a pin`() {
-        pinFile.parentFile.mkdirs()
+        pinFile.parentFile!!.mkdirs()
         pinFile.writeText("auto\n")
 
         val outcome = UiModeFile(rootfs).apply(docked = true)
@@ -154,7 +154,7 @@ class UiModeTest {
 
     @Test
     fun `the outcome names the mode just written, not the one it replaced`() {
-        modeFile.parentFile.mkdirs()
+        modeFile.parentFile!!.mkdirs()
         modeFile.writeText("mobile\n")
         val docked = UiModeFile(rootfs).apply(docked = true)
         assertEquals(UiMode.DESKTOP, docked.written)
@@ -166,7 +166,7 @@ class UiModeTest {
 
     @Test
     fun `a pinned outcome names the pin the guest applies`() {
-        pinFile.parentFile.mkdirs()
+        pinFile.parentFile!!.mkdirs()
         pinFile.writeText("desktop\n")
         modeFile.writeText("mobile\n")
         val outcome = UiModeFile(rootfs).apply(docked = false)

@@ -105,12 +105,18 @@ mkdir -p "$STATE_DIR"
 UI_LOG="$STATE_DIR/ai-ui.log"
 AI_LOG="$STATE_DIR/ai.log"
 
-# Python packaging: pip itself is not in the image, but ensurepip carries a wheel, so it is
-# bootstrapped offline on the first start. A failure here is not fatal: the engine does not
-# need pip, and the agent is told what the machine has.
-if ! python3 -m pip --version >/dev/null 2>&1; then
-    python3 -m ensurepip --upgrade >/dev/null 2>&1 ||
-        echo "omdroid-ai: could not bootstrap pip; python package installs are unavailable" >&2
+# Keep Agent packages in a private environment. Arch marks its system Python as externally
+# managed, so ensurepip against that interpreter fails even with the bundled offline wheel.
+# venv uses that same wheel offline and leaves the packaged Python files unchanged. Retry a
+# partial environment, and keep inference available if preparation fails.
+PYTHON_ENV="$HOME/.local/share/omdroid/python"
+if "$PYTHON_ENV/bin/python3" -m pip --version >/dev/null 2>&1 ||
+    { python3 -m venv "$PYTHON_ENV" >> "$STATE_DIR/python-bootstrap.log" 2>&1 &&
+      "$PYTHON_ENV/bin/python3" -m pip --version >/dev/null 2>&1; }; then
+    export VIRTUAL_ENV="$PYTHON_ENV"
+    export PATH="$PYTHON_ENV/bin:$PATH"
+else
+    echo "omdroid-ai: could not bootstrap pip; python package installs are unavailable (see $STATE_DIR/python-bootstrap.log)" >&2
 fi
 
 python3 "$PROXY_SCRIPT" --port 8081 --engine http://127.0.0.1:8080 \

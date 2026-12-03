@@ -66,6 +66,7 @@ class ProotCommandBuilderTest {
             "XDG_DATA_DIRS" to "/opt/omarchy-android/hyprland/share:/usr/local/share:/usr/share",
             "LD_LIBRARY_PATH" to "/native:/opt/omarchy-android/mesa/root/usr/lib:/opt/omarchy-android/aquamarine/lib",
             "LIBGL_DRIVERS_PATH" to "/opt/omarchy-android/mesa/root/usr/lib/dri",
+            "GBM_BACKENDS_PATH" to "/opt/omarchy-android/mesa/root/usr/lib/gbm",
             "MESA_LOADER_DRIVER_OVERRIDE" to "kgsl",
             "VK_ICD_FILENAMES" to "/opt/omarchy-android/mesa/freedreno_icd.json",
             "FD_KGSL_ENABLE_DMABUF" to "1",
@@ -87,6 +88,7 @@ class ProotCommandBuilderTest {
             "QT_LINUX_ACCESSIBILITY_ALWAYS_ON" to "1",
             "ACCESSIBILITY_ENABLED" to "1",
             "PROOT_TMP_DIR" to "/prefix/tmp",
+            "PROOT_L2S_DIR" to "/prefix/var/lib/proot-distro/installed-rootfs/omarchy/.l2s",
             "TMPDIR" to "/tmp",
             "PROOT_LOADER" to "/native/libproot-loader.so",
             "OMARCHY_OUTPUT_WIDTH" to "3200",
@@ -128,6 +130,7 @@ class ProotCommandBuilderTest {
         // The patched Mesa still wins, and the buffer path does not depend on the GPU.
         assertEquals(kgslEnvironment["LD_LIBRARY_PATH"], env["LD_LIBRARY_PATH"])
         assertEquals(kgslEnvironment["LIBGL_DRIVERS_PATH"], env["LIBGL_DRIVERS_PATH"])
+        assertEquals(kgslEnvironment["GBM_BACKENDS_PATH"], env["GBM_BACKENDS_PATH"])
         for (key in listOf("AQ_NO_KMS_REQUIREMENT", "AQ_NO_MODIFIERS", "HYPRLAND_SHM_DAMAGE", "HYPRLAND_EGL_SURFACELESS")) {
             assertEquals("1", env[key], key)
         }

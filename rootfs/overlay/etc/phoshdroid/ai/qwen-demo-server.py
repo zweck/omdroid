@@ -83,7 +83,7 @@ AGENT_SYSTEM_PROMPT = (
     "- When the task is finished, or no command is needed, reply in plain prose with no fence.\n"
     "\n"
     "What this machine has (do not invent anything else):\n"
-    "- python3, and pip bootstrapped from the image's own offline wheel; git, curl, jq, ssh, less,\n"
+    "- python3 and pip in a private virtual environment bootstrapped offline; git, curl, jq, ssh, less,\n"
     "  nano, grep, find, tar, gzip, sed, awk and the usual coreutils.\n"
     "- No unzip (use python3 -m zipfile -e <file> <dir>), no ripgrep (use grep -r), no node, no\n"
     "  compiler, and no package database: pacman cannot install anything.\n"

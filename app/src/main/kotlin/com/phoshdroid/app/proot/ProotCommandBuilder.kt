@@ -2,6 +2,7 @@ package com.phoshdroid.app.proot
 
 import com.phoshdroid.app.launch.GpuMode
 import com.phoshdroid.app.launch.GpuModeRule
+import java.io.File
 
 /**
  * Builds the proot command for the Omarchy guest.
@@ -168,6 +169,7 @@ class ProotCommandBuilder(
                 // the guest's compositor and are ignored by host binaries.
                 "LD_LIBRARY_PATH" to "$nativeLibDir:$mesa/root/usr/lib:/opt/omarchy-android/aquamarine/lib",
                 "LIBGL_DRIVERS_PATH" to "$mesa/root/usr/lib/dri",
+                "GBM_BACKENDS_PATH" to "$mesa/root/usr/lib/gbm",
                 "AQ_NO_KMS_REQUIREMENT" to "1",
                 "AQ_NO_MODIFIERS" to "1",
                 "AQ_WAYLAND_REFRESH_MHZ" to refreshMhz.toString(),
@@ -189,6 +191,9 @@ class ProotCommandBuilder(
                 "ACCESSIBILITY_ENABLED" to "1",
                 // proot needs a writable temp dir; the guest sees the prefix tmp.
                 "PROOT_TMP_DIR" to "$prefixDir/tmp",
+                // Keep link backing files out of application directories so
+                // recursive removal cannot delete PRoot's intermediate names.
+                "PROOT_L2S_DIR" to ProotLinkStorage.directory(File(rootfsDir)).path,
                 "TMPDIR" to "/tmp",
                 // proot's ELF loader — must be executable (in nativeLibDir)
                 "PROOT_LOADER" to "$nativeLibDir/libproot-loader.so",

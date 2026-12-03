@@ -67,7 +67,7 @@ class UiScaleFileTest {
 
     @Test
     fun `a garbage file counts as unset and is replaced`() {
-        file.parentFile.mkdirs()
+        file.parentFile!!.mkdirs()
         file.writeText("auto\n")
         val scale = UiScaleFile(rootfs)
         assertNull(scale.current())

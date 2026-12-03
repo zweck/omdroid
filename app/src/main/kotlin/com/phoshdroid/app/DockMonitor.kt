@@ -251,12 +251,7 @@ class DockMonitor(
     }
 
     private fun guestRootfs(): File? {
-        val dir =
-            File(
-                app.filesDir,
-                "usr/var/lib/proot-distro/installed-rootfs/${ProotService.DISTRO_NAME}",
-            )
-        return if (dir.isDirectory) dir else null
+        return com.phoshdroid.app.launch.GuestRuntimeAccess.availableRoot(app)
     }
 
     private fun displaySignatureOf(status: DockStatus): String =

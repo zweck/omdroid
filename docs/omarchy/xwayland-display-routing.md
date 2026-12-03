@@ -42,7 +42,20 @@ backups, no-op starts, custom settings, comments/strings, line endings,
 permissions, symlinks, failure/retry, concurrent edits, and the startup call.
 Lua is optional for standalone host runs and installed by CI for this check.
 
-Tablet validation passed on 2026-12-01 with main's Hyprland 0.56.1 and the
+RC2 tablet validation passes with the Qt X11 fixture launched through the
+compositor without a DISPLAY override. Its window appears in Hyprland's clients;
+applications inherit the actual server on `:2`, including after three config
+reloads. Cursor hide/show and app relaunches retain the same compositor without
+new crashes. Unicode/multiline Android clipboard transfer, X11 paste/key input,
+and normal/password/nontext focus checks pass.
+
+Fresh extraction also needs the archive's group/other execute bits: this
+Hyprland version uses the other-execute bit to discover XWayland. The APK
+extractor now preserves those bits, with host archive tests and an Android
+instrumentation check. See [the catch-up review](mainline-catchup-review.md)
+for artifact identity, fixture preparation and remaining device gates.
+
+Separately, PR #72 passed tablet validation on 2026-12-01 with main's Hyprland 0.56.1 and the
 exact API 0.1 cursor plugin in a disposable guest. A direct X11 fixture launched
 through Hyprland inherited `DISPLAY=:2`, appeared in its clients, accepted
 Android-injected text, and repeated three cursor/config-reload/close-and-relaunch
@@ -58,6 +71,6 @@ restored; all 634 original configuration files matched their pre-test hashes.
 
 See [cursor validation](cursor-shm-bounds.md) for the tested APK and binary
 identities, and the checksum-verified XWayland executable-mode preparation used
-by the older-image fixture. The separate extraction fix belongs to PR #71.
+by the older-image fixture. The extraction fix in this branch is validated separately.
 These results cover the display/cursor repair on the older runtime; no release
 has been made.

@@ -10,6 +10,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermission
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
@@ -128,9 +130,7 @@ class AssetExtractor internal constructor(private val linkCreator: LinkCreator) 
                         try {
                             if (target.isFile) {
                                 target.copyTo(outFile, overwrite = true)
-                                if (target.canExecute()) {
-                                    outFile.setExecutable(true)
-                                }
+                                restoreExecutePermissions(outFile, Files.getPosixFilePermissions(target.toPath()))
                             } else {
                                 skippedLinks++
                             }
@@ -157,8 +157,9 @@ class AssetExtractor internal constructor(private val linkCreator: LinkCreator) 
                                     read = tar.read(copyBuffer)
                                 }
                             }
-                            if (entry.mode and 0b001_001_001 != 0) {
-                                outFile.setExecutable(true)
+                            val mode = entry.mode
+                            if (mode and 0b001_001_001 != 0) {
+                                restoreExecutePermissions(outFile, EXECUTE_BITS.filterKeys { mode and it != 0 }.values.toSet())
                             }
                         }
                     }
@@ -187,6 +188,19 @@ class AssetExtractor internal constructor(private val linkCreator: LinkCreator) 
         if (createdDirs.add(parent.toPath().normalize().toString())) {
             parent.mkdirs()
         }
+    }
+
+    /**
+     * Keep the archive's execute bits for each permission class. Hyprland's
+     * executable lookup checks OTHER_EXECUTE, so File.setExecutable(true)
+     * leaves Xwayland undiscoverable in a freshly extracted image. Read/write
+     * permissions and the private Android parent directories stay unchanged.
+     */
+    private fun restoreExecutePermissions(file: File, source: Set<PosixFilePermission>) {
+        val permissions = Files.getPosixFilePermissions(file.toPath()).toMutableSet()
+        permissions.removeAll(EXECUTE_PERMISSIONS)
+        permissions.addAll(source.intersect(EXECUTE_PERMISSIONS))
+        Files.setPosixFilePermissions(file.toPath(), permissions)
     }
 
     /**
@@ -220,6 +234,12 @@ class AssetExtractor internal constructor(private val linkCreator: LinkCreator) 
     }
 
     private companion object {
+        val EXECUTE_BITS = mapOf(
+            0b001_000_000 to PosixFilePermission.OWNER_EXECUTE,
+            0b000_001_000 to PosixFilePermission.GROUP_EXECUTE,
+            0b000_000_001 to PosixFilePermission.OTHERS_EXECUTE,
+        )
+        val EXECUTE_PERMISSIONS = EXECUTE_BITS.values.toSet()
         const val MAGIC_BYTES = 4
 
         /** Large enough that a whole regular file usually lands in one write. */

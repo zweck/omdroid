@@ -3,9 +3,24 @@ package com.phoshdroid.app.proot
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
 
 /** The process tree the host signals when a broker proot will not die (r11 phase 7). */
 class ProcTreeTest {
+    @TempDir lateinit var proc: File
+
+    @Test
+    fun `tracees include detached workers and exclude other tracers`() {
+        for ((pid, ppid, tracer) in listOf(Triple(101, 100, 100), Triple(102, 1, 100),
+                Triple(201, 1, 200), Triple(301, 1, 0))) {
+            File(proc, "$pid").mkdir()
+            File(proc, "$pid/status").writeText("PPid:\t$ppid\nTracerPid:\t$tracer\n")
+        }
+        File(proc, "999").mkdir() // Exited before its status could be read.
+        assertEquals(listOf(101, 102), ProcTree.tracees(100, proc).sorted())
+    }
+
     @Test
     fun `the parent pid is read after the last parenthesis`() {
         assertEquals(1234, ProcTree.parsePpid("5678 (libproot.so) S 1234 5678 5678 0 -1"))

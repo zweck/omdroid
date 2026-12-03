@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tarfile
@@ -14,6 +15,50 @@ import tempfile
 def sha256(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def prepare_qtquick_imports(tree, qml_directory="shell"):
+    """Apply Omarchy's Qt 6.11 import semantics before shipping bundled QML.
+
+    Keep OmarchyLoadPatch in root files: the official Quickshell package still
+    needs it for user plugins and dynamically loaded QML outside this payload.
+    Explicit imports avoid its in-memory rewrite for our packaged files and
+    allow Qt's normal file cache to serve them.
+    """
+    unversioned = re.compile(r"^([ \t]*import[ \t]+QtQuick)(?=[ \t]*(?:as[ \t]|;|//|/\*|$))")
+    changed = []
+    for path in sorted((tree / qml_directory).rglob("*.qml")):
+        source = path.read_text()
+        lines = source.splitlines(keepends=True)
+        in_comment = False
+        for index, line in enumerate(lines):
+            # Only the QML header can contain imports. Leave JS strings and
+            # comments in the component body byte-for-byte intact.
+            stripped = line.strip()
+            if in_comment:
+                if "*/" in stripped:
+                    in_comment = False
+                continue
+            if stripped.startswith("/*"):
+                in_comment = "*/" not in stripped[2:]
+                continue
+            if not stripped or stripped.startswith("//"):
+                continue
+            if stripped.startswith("pragma "):
+                continue
+            if not re.match(r"import\s", stripped):
+                break
+            lines[index] = unversioned.sub(r"\1 6.11", line)
+        prepared = "".join(lines)
+        if prepared != source:
+            path.write_text(prepared)
+            changed.append(str(path.relative_to(tree)))
+    return changed
+
+
+def prepare_overlay(tree):
+    """Prepare only bundled plugins in the generated overlay, never user files."""
+    return prepare_qtquick_imports(tree, "etc/phoshdroid/omamobile/plugins")
 
 
 def build(cache, output, install_to=None):
@@ -40,6 +85,11 @@ def build(cache, output, install_to=None):
         # one maintained implementation across both desktop generations.
         shutil.copytree(rootfs / "overlay/etc/phoshdroid/omamobile/plugins/omdroid.android",
                         tree / "shell/Android", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        prepared = prepare_qtquick_imports(tree)
+        (tree / "omdroid-qml-imports.json").write_text(json.dumps({
+            "format": 1, "qtquick_version": "6.11", "files": prepared,
+            "dynamic_compatibility": "official OmarchyLoadPatch retained",
+        }, indent=2) + "\n")
         (tree / "omdroid-platform").write_text("2\n")
         (tree / "omdroid-release.json").write_text(json.dumps(lock, indent=2) + "\n")
         payload = output / "desktop.bin"
@@ -77,5 +127,11 @@ if __name__ == "__main__":
     parser.add_argument("--cache", type=Path, default=Path.home() / "omarchy-payload")
     parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[1] / "app/src/main/assets")
     parser.add_argument("--install-to", type=Path)
+    parser.add_argument("--prepare-overlay", type=Path,
+                        help="prepare bundled plugin imports in an already copied overlay")
     args = parser.parse_args()
-    build(args.cache, args.output, args.install_to)
+    if args.prepare_overlay is not None:
+        changed = prepare_overlay(args.prepare_overlay)
+        print(f"Prepared {len(changed)} bundled plugin QML files")
+    else:
+        build(args.cache, args.output, args.install_to)

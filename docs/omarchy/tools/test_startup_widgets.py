@@ -29,9 +29,6 @@ class StartupWidgetsTest(unittest.TestCase):
             source = archive.extractfile("shell/shell.qml").read().decode()
         functions = [block(source, "function " + name + "(") for name in (
             "syncPluginWidgets", "setPluginWidgetComponent", "loadPluginWidget", "unloadPluginWidgets")]
-        match = re.search(r"readonly property bool lazyUnplacedWidgets:\s*([\s\S]*?)\n  onLazyUnplacedWidgetsChanged:", source)
-        # The original shell has no gate; running this suite against that payload must fail behaviorally.
-        gate = match[1] if match else "false"
         script = r'''
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
@@ -52,7 +49,6 @@ function scenario(proot = true, custom = false) {
     }},
   };
   s.shell=s;vm.createContext(s);vm.runInContext(code.functions.join('\n'),s);
-  Object.defineProperty(s,'lazyUnplacedWidgets',{get:()=>vm.runInContext(code.gate,s)});
   function finish(c) { c.status=1;c.finish(); }
   return {s,loads,placed,manifests,widgets,finish,scheduled};
 }
@@ -83,12 +79,13 @@ function scenario(proot = true, custom = false) {
   const custom=scenario();custom.s.syncPluginWidgets();custom.s.selectedBarId='custom.bar';
   custom.s.syncPluginWidgets();assert.equal(custom.loads.length,2);
 }
-// Native and custom bars keep the original eager catalogue behavior.
-for (const [proot,custom] of [[false,false],[true,true]]) {
-  const t=scenario(proot,custom);t.s.syncPluginWidgets();assert.equal(t.loads.length,2);
+// Current Omarchy also defers unplaced widgets natively; custom bars keep their catalogue.
+for (const proot of [false,true]) {
+  const native=scenario(proot,false);native.s.syncPluginWidgets();assert.equal(native.loads.length,1);
+  const custom=scenario(proot,true);custom.s.syncPluginWidgets();assert.equal(custom.loads.length,2);
 }
 console.log('PASS: placed widgets, config changes, pending loads, removal, native and custom bars');
-'''.replace("INPUT", json.dumps(dict(functions=functions, gate=gate)))
+'''.replace("INPUT", json.dumps(dict(functions=functions)))
         result = subprocess.run(["node", "-"], input=script, capture_output=True, text=True, timeout=15)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
 
