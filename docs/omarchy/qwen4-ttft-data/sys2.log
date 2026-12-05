@@ -1,0 +1,362 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+23:05:56 max0=2227200 max6=2227200 cur0=2112000 cpu-0-3-0=48400 cpu-1-1-1=49800 qmx-0-0=48400 MemAvailable:    5569528 kB   status: 3   level: 26   temperature: 363 
+
+23:06:28 max0=3628800 max6=4512000 cur0=1228800 cpu-0-3-0=48000 cpu-1-1-1=48700 qmx-0-0=48000 MemAvailable:    4140552 kB   status: 3   level: 26   temperature: 364 
+
+23:07:01 max0=3628800 max6=4742400 cur0=1555200 cpu-0-3-0=50800 cpu-1-1-1=50200 qmx-0-0=53100 MemAvailable:    3885664 kB   status: 3   level: 26   temperature: 363 
+
+23:07:33 max0=1785600 max6=1747200 cur0=1785600 cpu-0-3-0=54600 cpu-1-1-1=52900 qmx-0-0=51900 MemAvailable:    5575784 kB   status: 3   level: 26   temperature: 363 
+
+23:08:05 
+max0=1670400 max6=1632000 cur0=1324800 cpu-0-3-0=51200 cpu-1-1-1=51800 qmx-0-0=51500 MemAvailable:    4711260 kB   status: 3   level: 26   temperature: 367 
+
+23:08:38 max0=1555200 max6=1497600 cur0=1555200 cpu-0-3-0=58100 cpu-1-1-1=61500 qmx-0-0=57400 MemAvailable:    3901484 kB   status: 3   level: 25   temperature: 371 
+
+23:09:10 max0=1555200 max6=1497600 cur0=1555200 cpu-0-3-0=53900 cpu-1-1-1=56100 qmx-0-0=53100 MemAvailable:    4450272 kB   status: 3   level: 25   temperature: 374 
+
+23:09:43 max0=1555200 max6=1497600 cur0=1555200 cpu-0-3-0=53900 cpu-1-1-1=59600 qmx-0-0=55000 MemAvailable:    4193572 kB   status: 3   level: 25   temperature: 376 
+
+23:10:15 max0=1555200 max6=1497600 cur0=1555200 cpu-0-3-0=55400 cpu-1-1-1=53700 qmx-0-0=54300 MemAvailable:    4501760 kB   status: 3   level: 25   temperature: 377 
+
+23:10:47 max0=2745600 max6=2668800 cur0=1900800 cpu-0-3-0=48800 cpu-1-1-1=50200 qmx-0-0=50400 MemAvailable:    5758776 kB   status: 3   level: 24   temperature: 380 
+
+23:11:19 max0=1785600 max6=1747200 cur0=1785600 cpu-0-3-0=56600 cpu-1-1-1=63100 qmx-0-0=57000 MemAvailable:    4043544 kB   status: 3   level: 24   temperature: 381 
+
+23:11:51 max0=1996800 max6=1977600 cur0=1996800 cpu-0-3-0=56200 cpu-1-1-1=64600 qmx-0-0=56200 MemAvailable:    3558244 kB   status: 3   level: 24   temperature: 382 
+
+23:12:23 max0=1996800 max6=1977600 cur0=1440000 cpu-0-3-0=51500 cpu-1-1-1=56800 qmx-0-0=52300 MemAvailable:    3037692 kB   status: 3   level: 24   temperature: 379 
+
+23:12:55 max0=2899200 max6=2880000 cur0=1900800 cpu-0-3-0=48000 cpu-1-1-1=47900 qmx-0-0=48000 MemAvailable:    6129604 kB   status: 3   level: 24   temperature: 378 
+
+23:13:27 max0=2227200 max6=2227200 cur0=2227200 cpu-0-3-0=60500 cpu-1-1-1=67000 qmx-0-0=60800 MemAvailable:    5309416 kB   status: 3   level: 23   temperature: 375 
+
+23:13:58 max0=1324800 max6=1382400 cur0=1324800 cpu-0-3-0=54600 cpu-1-1-1=56800 qmx-0-0=53500 MemAvailable:    4351512 kB   status: 3   level: 23   temperature: 375 
+
+23:14:31 max0=1555200 max6=1497600 cur0=1555200 cpu-0-3-0=55000 cpu-1-1-1=58400 qmx-0-0=54300 MemAvailable:    4116124 kB   status: 3   level: 23   temperature: 376 
+
+23:15:03 max0=3398400 max6=3859200 cur0=1785600 cpu-0-3-0=49200 cpu-1-1-1=54900 qmx-0-0=50800 MemAvailable:    5220820 kB   status: 3   level: 23   temperature: 375 
+
+23:15:35 
+max0=1228800 max6=1267200 cur0=1228800 cpu-0-3-0=53900 cpu-1-1-1=56100 qmx-0-0=53100 MemAvailable:    4651220 kB   status: 3   level: 23   temperature: 373 
+
+23:16:07 max0=1996800 max6=1977600 cur0=1996800 cpu-0-3-0=53500 cpu-1-1-1=60000 qmx-0-0=55000 MemAvailable:    4547008 kB   status: 3   level: 22   temperature: 374 
+
+23:16:39 max0=1228800 max6=1267200 cur0=1228800 cpu-0-3-0=57000 cpu-1-1-1=61100 qmx-0-0=57000 MemAvailable:    4145472 kB   status: 3   level: 22   temperature: 374 
+
+23:17:12 max0=1228800 max6=1267200 cur0=1228800 cpu-0-3-0=51900 cpu-1-1-1=56800 qmx-0-0=53500 MemAvailable:    3204632 kB   status: 3   level: 22   temperature: 374 
+
+23:17:44 max0=1996800 max6=1977600 cur0=1996800 cpu-0-3-0=58100 cpu-1-1-1=64600 qmx-0-0=58900 MemAvailable:    3169104 kB   status: 3   level: 22   temperature: 374 
+
+23:18:16 max0=1996800 max6=1977600 cur0=1996800 cpu-0-3-0=55000 cpu-1-1-1=58800 qmx-0-0=53100 MemAvailable:    3738552 kB   status: 2   level: 21   temperature: 374 
+
+23:18:48 max0=2496000 max6=2438400 cur0=1440000 cpu-0-3-0=56600 cpu-1-1-1=63900 qmx-0-0=57000 MemAvailable:    3769212 kB   status: 2   level: 22   temperature: 374 
+
+23:19:19 max0=1555200 max6=1497600 cur0=1555200 cpu-0-3-0=55000 cpu-1-1-1=57600 qmx-0-0=56600 MemAvailable:    2965808 kB   status: 2   level: 22   temperature: 375 
+
+23:19:52 max0=1555200 max6=1497600 cur0=1555200 cpu-0-3-0=56600 cpu-1-1-1=57600 qmx-0-0=55000 MemAvailable:    2874696 kB   status: 2   level: 22   temperature: 372 
+
+23:20:24 max0=1324800 max6=1382400 cur0=1324800 cpu-0-3-0=53100 cpu-1-1-1=55700 qmx-0-0=53100 MemAvailable:    2889220 kB   status: 2   level: 22   temperature: 370 
+
+23:20:57 max0=1670400 max6=1632000 cur0=1670400 cpu-0-3-0=56600 cpu-1-1-1=56800 qmx-0-0=54300 MemAvailable:    2735360 kB   status: 2   level: 22   temperature: 368 
+
+23:21:29 max0=1996800 max6=1977600 cur0=1996800 cpu-0-3-0=57000 cpu-1-1-1=58800 qmx-0-0=55800 MemAvailable:    2261352 kB   status: 2   level: 22   temperature: 361 
+
+23:22:01 max0=3187200 max6=3129600 cur0=1670400 cpu-0-3-0=50400 cpu-1-1-1=49400 qmx-0-0=49600 MemAvailable:    4771924 kB   status: 3   level: 22   temperature: 362 
+
+23:22:33 max0=2112000 max6=2112000 cur0=2112000 cpu-0-3-0=55800 cpu-1-1-1=56100 qmx-0-0=53100 MemAvailable:    5493516 kB   status: 3   level: 22   temperature: 362 
+
+23:23:05 max0=1996800 max6=1977600 cur0=1996800 cpu-0-3-0=55000 cpu-1-1-1=60000 qmx-0-0=56200 MemAvailable:    3770736 kB   status: 2   level: 22   temperature: 359 
+
+23:23:37 
+max0=1555200 max6=1497600 cur0=1555200 cpu-0-3-0=57400 cpu-1-1-1=60300 qmx-0-0=56200 MemAvailable:    2186540 kB   status: 2   level: 21   temperature: 362 
+
+23:24:12 max0=1555200 max6=1497600 cur0=1555200 cpu-0-3-0=58900 cpu-1-1-1=60300 qmx-0-0=56600 MemAvailable:    2233616 kB   status: 2   level: 21   temperature: 363 
+
+23:24:46 max0=1228800 max6=1267200 cur0=1228800 cpu-0-3-0=58100 cpu-1-1-1=59600 qmx-0-0=56600 MemAvailable:    2233048 kB   status: 2   level: 21   temperature: 366 
+
+23:25:23 max0=1228800 max6=1267200 cur0=1228800 cpu-0-3-0=54600 cpu-1-1-1=57200 qmx-0-0=54600 MemAvailable:    2306140 kB   status: 2   level: 22   temperature: 367 
+
+23:25:55 max0=1228800 max6=1267200 cur0=1228800 cpu-0-3-0=55400 cpu-1-1-1=54100 qmx-0-0=53500 MemAvailable:    2452568 kB   status: 2   level: 22   temperature: 368 
+
+23:26:28 max0=2496000 max6=2438400 cur0=1996800 cpu-0-3-0=61200 cpu-1-1-1=66600 qmx-0-0=62000 MemAvailable:    3487076 kB   status: 2   level: 22   temperature: 368 
+
+23:27:00 max0=1228800 max6=1267200 cur0=1228800 cpu-0-3-0=56200 cpu-1-1-1=58400 qmx-0-0=55400 MemAvailable:    3086764 kB   status: 2   level: 22   temperature: 369 
+
+23:27:33 max0=1228800 max6=1267200 cur0=1228800 cpu-0-3-0=56200 cpu-1-1-1=58400 qmx-0-0=55400 MemAvailable:    2340880 kB   status: 2   level: 22   temperature: 371 
+
+23:28:06 
+max0=1228800 max6=1267200 cur0=1228800 cpu-0-3-0=57700 cpu-1-1-1=59600 qmx-0-0=57400 MemAvailable:    2394724 kB   status: 2   level: 22   temperature: 372 
+
+23:28:40 max0=1228800 max6=1267200 cur0=1228800 cpu-0-3-0=60500 cpu-1-1-1=62700 qmx-0-0=60100 MemAvailable:    2440672 kB   status: 2   level: 22   temperature: 374 
+
+23:29:14 max0=1228800 max6=1267200 cur0=1228800 cpu-0-3-0=56200 cpu-1-1-1=58400 qmx-0-0=56200 MemAvailable:    4103372 kB   status: 2   level: 22   temperature: 377 
+
+23:29:47 max0=1228800 max6=1267200 cur0=1228800 cpu-0-3-0=56600 cpu-1-1-1=56400 qmx-0-0=56200 MemAvailable:    6252608 kB   status: 2   level: 22   temperature: 379 
+
+23:30:19 max0=1228800 max6=1267200 cur0=1228800 cpu-0-3-0=53500 cpu-1-1-1=53300 qmx-0-0=52700 MemAvailable:    5520748 kB   status: 2   level: 22   temperature: 380 
+
+23:30:52 max0=1228800 max6=1267200 cur0=1228800 cpu-0-3-0=52700 cpu-1-1-1=51800 qmx-0-0=52300 MemAvailable:    5448192 kB   status: 2   level: 22   temperature: 377 
+
+23:31:25 max0=1228800 max6=1267200 cur0=1228800 cpu-0-3-0=52300 cpu-1-1-1=56400 qmx-0-0=53500 MemAvailable:    6017756 kB   status: 2   level: 22   temperature: 376 
+
+23:31:57 max0=1670400 max6=1632000 cur0=1670400 cpu-0-3-0=58900 cpu-1-1-1=61500 qmx-0-0=57000 MemAvailable:    3904108 kB   status: 2   level: 22   temperature: 375 
+
+23:32:30 max0=1228800 max6=1267200 cur0=1228800 cpu-0-3-0=58500 cpu-1-1-1=60300 qmx-0-0=57400 MemAvailable:    4990940 kB   status: 2   level: 22   temperature: 375 
+
+23:33:03 max0=1670400 max6=1632000 cur0=1670400 cpu-0-3-0=59700 cpu-1-1-1=60700 qmx-0-0=57400 MemAvailable:    4123528 kB   status: 3   level: 22   temperature: 373 
+
+23:33:37 
+max0=3628800 max6=4742400 cur0=2496000 cpu-0-3-0=49200 cpu-1-1-1=73600 qmx-0-0=63200 MemAvailable:    4045900 kB   status: 3   level: 22   temperature: 372 
+
+23:34:10 max0=2899200 max6=2880000 cur0=2899200 cpu-0-3-0=70500 cpu-1-1-1=74400 qmx-0-0=67400 MemAvailable:    3542468 kB   status: 3   level: 22   temperature: 372 
+
+23:34:42 
+
+
+
+
+max0=1228800 max6=1267200 cur0=1228800 cpu-0-3-0=55000 cpu-1-1-1=60700 qmx-0-0=54300 
+
+23:37:39 
+
+23:38:09 
+
+23:38:39 
+
+23:39:09 
+
+23:39:39 
+
+23:40:09 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

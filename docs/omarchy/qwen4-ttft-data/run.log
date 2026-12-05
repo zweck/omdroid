@@ -1,0 +1,146 @@
+2026-12-05T22:38:22 === driver start list=/home/phil/.hermes/cache/scratch/omdroid-ime/variants.txt cool=90
+2026-12-05T22:38:23 START base_full pool=32 bias=0.005 readers=4 t=4 c=2048 lm=mmap kv=- plan=plan_full.json
+2026-12-05T22:41:14 === driver start list=/home/phil/.hermes/cache/scratch/omdroid-ime/variants.txt
+2026-12-05T22:41:16 START tag=base_owner pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=4 plan=plan_full.json cool=60
+2026-12-05T22:42:45 END base_owner rc=0 dur=87s end_event=1
+2026-12-05T22:42:46 === driver done
+2026-12-05T22:43:11 === driver start list=/home/phil/.hermes/cache/scratch/omdroid-ime/variants.txt
+2026-12-05T22:43:13 START tag=base_owner pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=4 plan=plan_full.json cool=60
+2026-12-05T22:48:38 END base_owner rc=0 dur=324s end_event=2
+2026-12-05T22:48:39 START tag=np1 pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_full.json cool=60
+2026-12-05T22:58:18 END np1 rc=0 dur=577s end_event=0
+2026-12-05T22:58:19 START tag=pool64 pool=64 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_short.json cool=60
+2026-12-05T23:03:45 END pool64 rc=0 dur=324s end_event=1
+2026-12-05T23:03:46 START tag=pool128 pool=128 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_short.json cool=60
+2026-12-05T23:06:56 END pool128 rc=0 dur=189s end_event=1
+2026-12-05T23:06:58 START tag=bias01 pool=32 bias=0.01 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_short.json cool=60
+2026-12-05T23:07:57 === driver start list=/home/phil/.hermes/cache/scratch/omdroid-ime/variants_ab.txt
+2026-12-05T23:07:59 START tag=ab_base_1 pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_ab.json cool=10
+2026-12-05T23:10:39 END ab_base_1 rc=0 dur=158s end_event=1
+2026-12-05T23:10:40 START tag=ab_pool128_1 pool=128 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_ab.json cool=10
+2026-12-05T23:13:04 END ab_pool128_1 rc=0 dur=142s end_event=1
+2026-12-05T23:13:05 START tag=ab_readers8_1 pool=32 bias=0.005 readers=8 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_ab.json cool=10
+2026-12-05T23:15:04 END ab_readers8_1 rc=0 dur=118s end_event=1
+2026-12-05T23:15:05 START tag=ab_t6_1 pool=32 bias=0.005 readers=4 threads=6 ctx=2048 lm=mmap kv=- np=1 plan=plan_ab.json cool=10
+2026-12-05T23:22:15 END ab_t6_1 rc=0 dur=429s end_event=1
+2026-12-05T23:22:16 START tag=ab_bias02_1 pool=32 bias=0.02 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_ab.json cool=10
+2026-12-05T23:26:21 END ab_bias02_1 rc=0 dur=244s end_event=1
+2026-12-05T23:26:22 START tag=ab_kvq8_1 pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=q8_0 np=1 plan=plan_ab.json cool=10
+2026-12-05T23:28:57 === driver start list=/home/phil/.hermes/cache/scratch/omdroid-ime/variants_start.txt
+2026-12-05T23:29:00 START tag=st_kvq8 pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=q8_0 np=1 plan=plan_empty.json cool=10
+2026-12-05T23:29:44 END ab_kvq8_1 rc=0 dur=201s end_event=1
+2026-12-05T23:29:45 START tag=ab_np4_1 pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=4 plan=plan_ab.json cool=10
+2026-12-05T23:30:01 END st_kvq8 rc=0 dur=59s end_event=1
+2026-12-05T23:30:03 START tag=st_c1024 pool=32 bias=0.005 readers=4 threads=4 ctx=1024 lm=mmap kv=- np=1 plan=plan_empty.json cool=10
+2026-12-05T23:30:50 END ab_np4_1 rc=0 dur=63s end_event=1
+2026-12-05T23:30:52 START tag=ab_c1024_1 pool=32 bias=0.005 readers=4 threads=4 ctx=1024 lm=mmap kv=- np=1 plan=plan_ab.json cool=10
+2026-12-05T23:31:09 END st_c1024 rc=0 dur=64s end_event=1
+2026-12-05T23:31:11 START tag=st_np4 pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=4 plan=plan_empty.json cool=10
+2026-12-05T23:31:55 END ab_c1024_1 rc=0 dur=61s end_event=1
+2026-12-05T23:31:58 START tag=ab_c1024_2 pool=32 bias=0.005 readers=4 threads=4 ctx=1024 lm=mmap kv=- np=1 plan=plan_ab.json cool=10
+2026-12-05T23:32:23 END st_np4 rc=0 dur=70s end_event=1
+2026-12-05T23:32:25 START tag=st_t6 pool=32 bias=0.005 readers=4 threads=6 ctx=2048 lm=mmap kv=- np=1 plan=plan_empty.json cool=10
+2026-12-05T23:33:12 END ab_c1024_2 rc=0 dur=72s end_event=1
+2026-12-05T23:33:15 START tag=ab_np4_2 pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=4 plan=plan_ab.json cool=10
+2026-12-05T23:34:04 END st_t6 rc=0 dur=97s end_event=1
+2026-12-05T23:34:06 START tag=st_lmnone pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=none kv=- np=1 plan=plan_empty.json cool=10
+2026-12-05T23:35:00 END ab_np4_2 rc=0 dur=99s end_event=1
+2026-12-05T23:36:12 START tag=ab_kvq8_2 pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=q8_0 np=1 plan=plan_ab.json cool=10
+2026-12-05T23:37:09 END st_lmnone rc=0 dur=182s end_event=0
+2026-12-05T23:37:09 RETRY st_lmnone after short failure
+2026-12-05T23:37:09 END ab_kvq8_2 rc=0 dur=0s end_event=0
+2026-12-05T23:37:09 RETRY ab_kvq8_2 after short failure
+2026-12-05T23:41:13 === matrix start list=/home/phil/.hermes/cache/scratch/omdroid-ime/variants_matrix.txt gate_temp=52000 gate_max=480 batt_stop=95
+2026-12-05T23:41:13 START tag=m_base pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_ab.json cool=5
+2026-12-05T23:41:15 GATE ok m_base hot=cpu-0-0-0:48000 batt=381 lvl=24 cap0=3628800 wait=2s
+2026-12-05T23:44:41 END m_base rc=0 dur=205s end_event=1 post_hot=cpu-0-5-1:48800 batt=378
+2026-12-05T23:44:41 === matrix done
+2026-12-05T23:50:16 === matrix start list=/home/phil/.hermes/cache/scratch/omdroid-ime/variants_matrix2.txt gate_temp=52000 gate_max=480 batt_stop=95
+2026-12-05T23:50:16 START tag=m_pool64 pool=64 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_m.json cool=5
+2026-12-05T23:50:18 GATE ok m_pool64 hot=cpu-0-0-1:44600 batt=364 lvl=30 cap0=3628800 wait=2s
+2026-12-05T23:51:58 END m_pool64 rc=0 dur=99s end_event=1 post_hot=cpu-0-0-1:47300 batt=370
+2026-12-05T23:51:58 START tag=m_pool128 pool=128 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_m.json cool=5
+2026-12-05T23:51:59 GATE ok m_pool128 hot=cpullc-0-1:48800 batt=370 lvl=32 cap0=3187200 wait=1s
+2026-12-05T23:54:21 END m_pool128 rc=0 dur=140s end_event=1 post_hot=cpu-0-2-1:52700 batt=379
+2026-12-05T23:54:21 START tag=m_bias01 pool=32 bias=0.01 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_m.json cool=5
+2026-12-05T23:54:22 GATE ok m_bias01 hot=cpu-0-0-1:51500 batt=379 lvl=33 cap0=1555200 wait=1s
+2026-12-05T23:55:02 === matrix start list=/home/phil/.hermes/cache/scratch/omdroid-ime/variants_pairs.txt gate_temp=47000 gate_max=480 batt_stop=95
+2026-12-05T23:55:02 START tag=m_ref1 pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_m.json cool=5
+2026-12-05T23:55:03 GATE wait m_ref1 hot=cpullc-0-0:52700 batt=381 lvl=33
+2026-12-05T23:55:25 GATE wait m_ref1 hot=cpu-0-0-1:48000 batt=382 lvl=33
+2026-12-05T23:55:46 GATE ok m_ref1 hot=cpu-0-0-1:46100 batt=377 lvl=33 cap0=3628800 wait=44s
+2026-12-06T00:00:24 END m_ref1 rc=0 dur=276s end_event=1 post_hot=cpu-0-5-0:47700 batt=373
+2026-12-06T00:00:24 START tag=m_pool128 pool=128 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_m.json cool=5
+2026-12-06T00:00:25 GATE ok m_pool128 hot=cpullc-0-0:46900 batt=373 lvl=35 cap0=1785600 wait=1s
+2026-12-06T00:01:00 === matrix start list=/home/phil/.hermes/cache/scratch/omdroid-ime/variants_pairs2.txt gate_temp=47000 gate_max=300 batt_stop=95
+2026-12-06T00:01:00 START tag=p_ref1 pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_m.json cool=5
+2026-12-06T00:01:02 GATE wait p_ref1 hot=cpu-0-5-1:51900 batt=371 lvl=36
+2026-12-06T00:01:23 GATE ok p_ref1 hot=cpu-0-0-1:44200 batt=371 lvl=36 cap0=3187200 wait=23s
+2026-12-06T00:03:25 END p_ref1 rc=0 dur=120s end_event=1 post_hot=cpu-0-0-1:48800 batt=369
+2026-12-06T00:03:25 START tag=p_pool128 pool=128 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_m.json cool=5
+2026-12-06T00:03:26 GATE wait p_pool128 hot=cpu-0-4-1:48400 batt=369 lvl=36
+2026-12-06T00:03:47 GATE ok p_pool128 hot=cpu-0-0-1:47700 batt=367 lvl=36 cap0=2496000 wait=22s
+2026-12-06T00:05:51 END p_pool128 rc=0 dur=122s end_event=1 post_hot=cpullc-0-0:46100 batt=366
+2026-12-06T00:05:51 START tag=p_ref2 pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_m.json cool=5
+2026-12-06T00:05:52 GATE ok p_ref2 hot=cpu-0-4-0:46500 batt=366 lvl=35 cap0=3513600 wait=1s
+2026-12-06T00:08:43 END p_ref2 rc=0 dur=170s end_event=1 post_hot=cpu-0-0-1:50000 batt=364
+2026-12-06T00:08:43 START tag=p_t6 pool=32 bias=0.005 readers=4 threads=6 ctx=2048 lm=mmap kv=- np=1 plan=plan_m.json cool=5
+2026-12-06T00:08:44 GATE ok p_t6 hot=cpu-0-1-1:51900 batt=364 lvl=34 cap0=2496000 wait=1s
+2026-12-06T00:14:18 END p_t6 rc=0 dur=333s end_event=1 post_hot=cpu-1-1-1:51000 batt=373
+2026-12-06T00:14:18 START tag=p_ref3 pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_m.json cool=5
+2026-12-06T00:14:19 GATE ok p_ref3 hot=cpu-0-4-1:50000 batt=373 lvl=32 cap0=3187200 wait=1s
+2026-12-06T00:16:39 END p_ref3 rc=0 dur=139s end_event=1 post_hot=cpu-0-0-1:49600 batt=375
+2026-12-06T00:16:39 START tag=p_readers8 pool=32 bias=0.005 readers=8 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_m.json cool=5
+2026-12-06T00:16:40 GATE ok p_readers8 hot=cpu-0-4-1:50000 batt=375 lvl=32 cap0=2899200 wait=1s
+2026-12-06T00:20:31 END p_readers8 rc=0 dur=230s end_event=1 post_hot=cpu-0-0-1:49200 batt=378
+2026-12-06T00:20:31 START tag=p_ref4 pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_m.json cool=5
+2026-12-06T00:20:32 GATE ok p_ref4 hot=cpullc-0-0:49600 batt=378 lvl=30 cap0=2745600 wait=1s
+2026-12-06T00:21:39 END p_ref4 rc=0 dur=66s end_event=1 post_hot=cpu-0-4-0:51200 batt=378
+2026-12-06T00:21:39 START tag=p_kvq8 pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=q8_0 np=1 plan=plan_m.json cool=5
+2026-12-06T00:21:41 GATE wait p_kvq8 hot=cpullc-0-0:50400 batt=379 lvl=30
+2026-12-06T00:22:02 GATE ok p_kvq8 hot=cpu-0-5-1:51200 batt=379 lvl=30 cap0=3187200 wait=23s
+2026-12-06T00:23:32 END p_kvq8 rc=0 dur=88s end_event=1 post_hot=cpu-0-0-1:54300 batt=377
+2026-12-06T00:23:32 START tag=p_ref5 pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_m.json cool=5
+2026-12-06T00:23:33 GATE wait p_ref5 hot=cpu-1-1-1:56800 batt=377 lvl=29
+2026-12-06T00:23:54 GATE ok p_ref5 hot=cpu-1-0-1:59200 batt=373 lvl=29 cap0=3187200 wait=22s
+2026-12-06T00:25:17 END p_ref5 rc=0 dur=81s end_event=1 post_hot=cpu-0-4-1:50800 batt=375
+2026-12-06T00:25:17 START tag=p_bias02 pool=32 bias=0.02 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_m.json cool=5
+2026-12-06T00:25:18 GATE wait p_bias02 hot=cpu-0-0-1:50800 batt=375 lvl=28
+2026-12-06T00:25:39 GATE ok p_bias02 hot=cpu-0-0-1:51500 batt=375 lvl=28 cap0=3187200 wait=22s
+2026-12-06T00:27:41 END p_bias02 rc=0 dur=121s end_event=1 post_hot=cpu-0-1-0:47300 batt=381
+2026-12-06T00:27:41 START tag=p_ref6 pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_m.json cool=5
+2026-12-06T00:27:43 GATE ok p_ref6 hot=cpu-0-0-1:48400 batt=381 lvl=28 cap0=3187200 wait=2s
+2026-12-06T00:29:07 END p_ref6 rc=0 dur=83s end_event=1 post_hot=cpu-0-4-1:48800 batt=384
+2026-12-06T00:29:07 === matrix done
+2026-12-06T00:45:11 resume: holding 1370s for the DNS pass
+2026-12-06T01:08:01 resume: waiting for device
+2026-12-06T01:08:01 resume: bench script updated, starting matrix
+2026-12-06T01:08:01 === matrix start list=/home/phil/.hermes/cache/scratch/omdroid-ime/variants_pairs3.txt gate_temp=47000 gate_max=300 batt_stop=95
+2026-12-06T01:08:01 START tag=p2_ref1 pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_m.json cool=5
+2026-12-06T01:08:02 GATE ok p2_ref1 hot=cpu-0-1-0:39900 batt=332 lvl=62 cap0=3628800 mem=5623MB wait=1s
+2026-12-06T01:10:12 END p2_ref1 rc=0 dur=128s end_event=1 post_hot=cpu-0-1-1:41800 batt=341
+2026-12-06T01:10:12 START tag=p2_pool128 pool=128 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_m.json cool=5
+2026-12-06T01:10:14 GATE ok p2_pool128 hot=cpullc-0-0:41500 batt=341 lvl=63 cap0=3187200 mem=7869MB wait=2s
+2026-12-06T01:12:18 END p2_pool128 rc=0 dur=123s end_event=1 post_hot=cpullc-0-0:42600 batt=346
+2026-12-06T01:12:18 START tag=p2_ref2 pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_m.json cool=5
+2026-12-06T01:12:20 GATE ok p2_ref2 hot=cpu-0-0-1:43400 batt=346 lvl=63 cap0=3513600 mem=8015MB wait=2s
+2026-12-06T01:14:53 END p2_ref2 rc=0 dur=150s end_event=1 post_hot=cpu-0-1-0:42200 batt=348
+2026-12-06T01:14:53 START tag=p2_t6 pool=32 bias=0.005 readers=4 threads=6 ctx=2048 lm=mmap kv=- np=1 plan=plan_m.json cool=5
+2026-12-06T01:14:55 GATE ok p2_t6 hot=cpullc-0-0:43000 batt=347 lvl=64 cap0=3628800 mem=7315MB wait=2s
+2026-12-06T01:17:27 END p2_t6 rc=0 dur=151s end_event=1 post_hot=cpu-0-5-1:42600 batt=346
+2026-12-06T01:17:27 START tag=p2_ref3 pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_m.json cool=5
+2026-12-06T01:17:29 GATE ok p2_ref3 hot=cpu-0-0-0:42600 batt=346 lvl=65 cap0=3628800 mem=7151MB wait=2s
+2026-12-06T01:20:12 END p2_ref3 rc=0 dur=160s end_event=1 post_hot=cpullc-0-0:43000 batt=345
+2026-12-06T01:20:12 START tag=p2_readers8 pool=32 bias=0.005 readers=8 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_m.json cool=5
+2026-12-06T01:20:13 GATE ok p2_readers8 hot=cpu-0-1-1:43000 batt=345 lvl=66 cap0=3628800 mem=7315MB wait=1s
+2026-12-06T01:22:34 END p2_readers8 rc=0 dur=139s end_event=1 post_hot=cpu-0-5-1:43000 batt=348
+2026-12-06T01:22:34 START tag=p2_ref4 pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_m.json cool=5
+2026-12-06T01:22:38 GATE ok p2_ref4 hot=cpullc-0-0:43000 batt=348 lvl=67 cap0=2745600 mem=6698MB wait=4s
+2026-12-06T01:25:02 END p2_ref4 rc=0 dur=143s end_event=1 post_hot=cpu-0-3-0:53900 batt=348
+2026-12-06T01:25:02 START tag=p2_kvq8 pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=q8_0 np=1 plan=plan_m.json cool=5
+2026-12-06T01:25:03 GATE ok p2_kvq8 hot=cpu-0-0-1:44600 batt=348 lvl=68 cap0=3513600 mem=7122MB wait=1s
+2026-12-06T01:27:30 END p2_kvq8 rc=0 dur=145s end_event=1 post_hot=cpu-0-0-1:46900 batt=347
+2026-12-06T01:27:30 START tag=p2_ref5 pool=32 bias=0.005 readers=4 threads=4 ctx=2048 lm=mmap kv=- np=1 plan=plan_m.json cool=5
+2026-12-06T01:27:31 GATE ok p2_ref5 hot=cpullc-0-0:43800 batt=347 lvl=68 cap0=3628800 mem=7366MB wait=1s
+2026-12-06T01:29:31 END p2_ref5 rc=0 dur=118s end_event=1 post_hot=cpu-0-0-1:44200 batt=348
+2026-12-06T01:29:31 === matrix done

@@ -1,0 +1,16 @@
+{
+"requests": [
+{
+"label": "cold90",
+"prompt": "You are a careful systems assistant running inside a Linux guest on an Android phone. Answer precisely and keep every claim tied to evidence you actually observed. The expert pager keeps a pool of mixture-of-experts weights resident and streams the rest from storage, so the first token of a session pays the cost of reading the tensors it needs. ",
+"max_tokens": 12,
+"cache_prompt": false
+},
+{
+"label": "warm90",
+"prompt": "You are a careful systems assistant running inside a Linux guest on an Android phone. Answer precisely and keep every claim tied to evidence you actually observed. The expert pager keeps a pool of mixture-of-experts weights resident and streams the rest from storage, so the first token of a session pays the cost of reading the tensors it needs. ",
+"max_tokens": 12,
+"cache_prompt": true
+}
+]
+}
