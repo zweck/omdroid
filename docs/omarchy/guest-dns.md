@@ -164,14 +164,37 @@ leave the stale file in place.
 | Host unit tests (`./gradlew :app:test`) | **PASS** | 2216 tests, 0 failures, 4 skipped |
 | Overlay helper host test (`docs/omarchy/tools/net-prep-test.sh`) | **PASS** | 15 checks, `VERDICT: PASS` |
 | APK carries the overlay (`verify-overlay-apk.py`) | **PASS** | 144 packaged files verified; `pacman-mirrorlist`, `bin/omdroid-net-prep.py` and the new `start.sh` are in `assets/guest-overlay/etc/phoshdroid/` |
-| Guest `resolv.conf` after a session start | PENDING | phone busy with a TTFT measurement series; the install and cold start would disturb its thermals |
+| Secret scan (`gitleaks`, full history) | **PASS** | no leaks found over 616 commits; the CGNAT fixture is gone from the history, not only from the tree |
+| Guest script harnesses (CI job) | **PASS** | 12/12 harnesses, 1 m 9 s |
+| Guest `resolv.conf` after a session start | PENDING | device run blocked, see below |
 | Guest `hosts:` line after a session start | PENDING | same |
 | Every enabled mirror host resolves in the guest | PENDING | same |
 | `pacman -Syy` with no `Could not resolve host` | PENDING | same |
 | Install and remove a package end to end | PENDING | same |
 | Cold start after force-stop, whole check again | PENDING | same |
 
-The pending rows are the on-device rows of this round. They are run with:
+The device attempt on 2026-12-05 is recorded here because it is not a clean run:
+
+- `install.sh` reported `INSTALL: PASS` for this APK (sha256 `6507af02…`,
+  `lastUpdateTime=2026-12-05 23:28:31`), so the build under test is on the tablet.
+- The cold start did not reach the ready marker. The guest session came up
+  (`hypr/`, `wayland-1`, the plugin index and `omarchy-watch.log` all appear) and
+  the watcher stayed on `not ready: layers do not fit 2504x2256
+  (background=1252x1128 bar=none …)`; the session then exited with `exit=0`
+  and Android reaped the app process: `dumpsys activity exit-info
+  com.phoshdroid.app` shows `reason=3 (LOW_MEMORY)` at 23:34:28, and a second
+  one at 23:07:18 before this branch was installed. `MemAvailable` was 361 MB of
+  11.3 GB.
+- A TTFT measurement series (`~/.hermes/cache/scratch/omdroid-ime/`) was cycling
+  `llama-server` runs on the same tablet throughout, and at 23:37 the tablet went
+  offline on every adb transport. The pre-install check the round specified
+  (`ps -eo pid,etime,cmd | grep -c "[l]lama-server"`) reads 0 between a series'
+  variant runs, so it cannot clear a cycling series; the guest checks were
+  therefore not run, rather than run against a tablet that was out of memory and
+  mid-measurement.
+
+To finish the round, run the block below on an idle tablet and replace the six
+PENDING rows with the printed PASS/FAIL lines.
 
 ```sh
 # The build under test: app-omdroid-debug.apk, 1180066595 bytes,
@@ -206,3 +229,19 @@ one PASS/FAIL line per check.
 - `pacman.conf` and the mirror package metadata are unchanged. The file the helper
   installs is byte-identical to the packaged upstream list apart from the marker
   header and the three uncommented fallbacks.
+- The guest resolver test shipped a sample address from the 100.64/10
+  carrier-grade NAT range, which this repository's own rule forbids because such
+  an address identifies the owner's network. It is now `192.0.2.2` (TEST-NET-1);
+  the test still asserts that the network's servers come first and the public
+  fallbacks top the list up. Because
+  the secret scan walks the whole history (`fetch-depth: 0`, deliberately), the
+  fix had to go into the commit that introduced the fixture: the branch was
+  rewritten (`e24d08d`, `8cb3177`, `190dae0`, `72478d4` replace `d70a69c`,
+  `fa35aa2`, `38ad421`, `423b159`) and force-pushed. Anyone holding the old
+  branches should reset to the new tip.
+- The guest harness job was red before this branch, not because of it: CI's
+  `ai-mode` harness timed out at its 180 s limit because the sandbox `python3`
+  double stood in for the proxy and slept 60 s on every call, including the
+  script's `python3 -m pip --version` probe. The double now blocks only on the
+  proxy invocation, and the job runs in 1 m 9 s. `net-prep-test.sh`, which
+  shipped with this round but was never registered, now runs in the same job.
