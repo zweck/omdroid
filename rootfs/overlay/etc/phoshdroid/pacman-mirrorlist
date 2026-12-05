@@ -1,0 +1,57 @@
+# Installed by Omdroid at session start from /etc/phoshdroid/pacman-mirrorlist
+# A copy that starts with that line is refreshed on every start, so edits to it
+# do not survive. Delete the line to keep a mirrorlist of your own.
+#
+# Source: pacman-mirrorlist 20261124-2 (Arch Linux ARM), unmodified except for
+# the three regional mirrors below, enabled as fallbacks after the geo entry.
+# Dead mirrors are what produced "Could not resolve host" for every pacman
+# transaction that fell past the first entry (docs/omarchy/guest-dns.md).
+#
+# Arch Linux ARM repository mirrorlist
+# Generated on 2026-11-24
+#
+
+## Geo-IP based mirror selection and load balancing
+Server = http://mirror.archlinuxarm.org/$arch/$repo
+
+### Mirrors by country
+
+### Denmark
+## Aalborg
+# Server = http://dk.mirror.archlinuxarm.org/$arch/$repo
+
+### France
+## Paris
+# Server = http://fr.mirror.archlinuxarm.org/$arch/$repo
+
+### Germany
+## Aachen
+# Server = http://de3.mirror.archlinuxarm.org/$arch/$repo
+## Berlin
+Server = http://de.mirror.archlinuxarm.org/$arch/$repo
+## Coburg
+# Server = http://de4.mirror.archlinuxarm.org/$arch/$repo
+
+### Greece
+## Athens
+# Server = http://gr.mirror.archlinuxarm.org/$arch/$repo
+
+### Hungary
+## Budapest
+# Server = http://hu.mirror.archlinuxarm.org/$arch/$repo
+
+### Taiwan
+## Hsinchu
+# Server = http://tw2.mirror.archlinuxarm.org/$arch/$repo
+## New Taipei City
+Server = http://tw.mirror.archlinuxarm.org/$arch/$repo
+
+### United States
+## California
+Server = http://ca.us.mirror.archlinuxarm.org/$arch/$repo
+## Florida
+# Server = http://fl.us.mirror.archlinuxarm.org/$arch/$repo
+## Michigan
+# Server = http://mi.us.mirror.archlinuxarm.org/$arch/$repo
+## Virginia
+# Server = http://va.us.mirror.archlinuxarm.org/$arch/$repo
