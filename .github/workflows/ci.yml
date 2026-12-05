@@ -27,14 +27,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Lua for XWayland configuration reload tests
-        run: sudo apt-get update && sudo apt-get install -y lua5.4
+      - name: Install Lua and accessibility bus test dependencies
+        run: sudo apt-get update && sudo apt-get install -y lua5.4 at-spi2-core libglib2.0-bin dbus-daemon python3-gi gir1.2-atspi-2.0 libatspi2.0-dev pkg-config
+
+      - name: Accessibility bus startup contract
+        run: python3 docs/omarchy/tools/test_a11y_startup.py -v
 
       - name: Watcher, fit rule, session env, share hook
         run: bash docs/omarchy/tools/run-guest-tests.sh
 
       - name: Cursor SHM bounds (ASan and UBSan)
         run: bash rootfs/test-text-focus-cursor.sh
+
+      - name: Root broker protocol and socket ownership
+        run: python3 docs/omarchy/tools/rootd-selftest.py
 
   lint-and-test:
     runs-on: ubuntu-latest
@@ -54,6 +60,16 @@ jobs:
         run: |
           python3 rootfs/package-desktop.py
           python3 docs/omarchy/tools/test_desktop_index.py
+          python3 docs/omarchy/tools/test_desktop_cli.py
+          python3 docs/omarchy/tools/test_file_manager_migration.py
+          python3 docs/omarchy/tools/test_desktop_defaults.py
+          python3 docs/omarchy/tools/test_browser_defaults.py
+          python3 docs/omarchy/tools/test_browser_frames.py
+          python3 docs/omarchy/tools/test_package_providers.py
+          python3 docs/omarchy/tools/test_launcher_metadata_migration.py
+          python3 docs/omarchy/tools/test_session_portals.py
+          python3 docs/omarchy/tools/test_gtk_defaults.py
+          python3 docs/omarchy/tools/test_shell_portal_environment.py
           python3 docs/omarchy/tools/test_startup_widgets.py
 
       - name: Lint (app only — submodules carry upstream warnings we don't own)
@@ -62,10 +78,14 @@ jobs:
       - name: Unit tests
         run: ./gradlew :app:test
 
+      - name: Embedded X11 and terminal tests
+        run: ./gradlew :termux-x11-app:testDebugUnitTest :terminal-emulator:testDebugUnitTest
+
       - name: Guest display-scale tests
         run: |
           python3 docs/omarchy/tools/complete-scale-test.py
           python3 docs/omarchy/tools/watch-ipc-test.py
+          python3 docs/omarchy/tools/watch-layer-grace-test.py
 
       - name: Fullscreen device-tool tests
         run: python3 docs/omarchy/tools/test_fullscreen.py
@@ -91,10 +111,22 @@ jobs:
         run: python3 docs/omarchy/tools/test_icon_scan_coalescing.py
 
       - name: Completeness hook tests
-        run: bash docs/omarchy/tools/complete-hook-test.sh
+        run: |
+          bash docs/omarchy/tools/complete-hook-test.sh
+          python3 docs/omarchy/tools/test_setup_cache.py
       - name: VapourSynth package update tests
         run: python3 docs/omarchy/tools/test_vapoursynth_package.py
       - name: Guest audio tests
         run: python3 docs/omarchy/tools/test_audio.py
+
+      - name: Guest package and image tests
+        run: |
+          python3 docs/omarchy/tools/test_package_upgrade.py
+          python3 docs/omarchy/tools/test_image_packaging.py
+          python3 docs/omarchy/tools/test_agent_image_runtime.py
+          python3 docs/omarchy/tools/test_native_overlay.py
+          python3 docs/omarchy/tools/test_vulkan_manifest.py
+          python3 docs/omarchy/tools/test_guest_update_plan.py
+          python3 docs/omarchy/tools/test_user_elf_migration.py
       - name: llama.cpp backend guest tests
         run: python3 docs/omarchy/tools/test_llamacpp_backend.py

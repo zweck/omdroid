@@ -52,6 +52,23 @@ cp "$EXTF" "$T/ext.orig"
 
 hook() { env "$@" bash "$D/session-start.sh" > "$T/hook.out" 2>&1; }
 
+# --- curated launcher adoption and opt-out in either supported image location
+for original in "$T/omarchy-bin/omarchy-pkg-add-curated" "$T/usrbin/omarchy-pkg-add-curated"; do
+    printf '#!/bin/sh\n: original\n' > "$original"; chmod 755 "$original"
+    ln -sfn "$original" "$BIN/omarchy-pkg-add-curated"
+    hook OMDROID_X=1
+    check "curated: adopts $original" "[ \"\$(readlink $BIN/omarchy-pkg-add-curated)\" = $D/bin/omarchy-pkg-add-curated ]"
+    hook OMDROID_COMPLETE=0
+    check "curated: restores $original on opt-out" "[ \"\$(readlink $BIN/omarchy-pkg-add-curated)\" = $original ]"
+    rm -f "$original" "$BIN/omarchy-pkg-add-curated"
+done
+printf '#!/bin/sh\n: custom\n' > "$BIN/omarchy-pkg-add-curated"
+cp "$BIN/omarchy-pkg-add-curated" "$T/curated-custom"
+hook OMDROID_X=1
+hook OMDROID_COMPLETE=0
+check "curated: keeps a custom launcher across enable and opt-out" "cmp -s $BIN/omarchy-pkg-add-curated $T/curated-custom"
+rm -f "$BIN/omarchy-pkg-add-curated"
+
 # --- default run
 hook OMDROID_X=1
 for n in lock logout reboot shutdown; do

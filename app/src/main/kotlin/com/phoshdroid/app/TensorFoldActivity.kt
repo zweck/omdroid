@@ -82,13 +82,12 @@ import com.phoshdroid.app.ai.TensorFoldStartAction
 import com.phoshdroid.app.ai.TensorFoldWaitPhase
 import com.phoshdroid.app.extraction.AssetExtractor
 import com.phoshdroid.app.extraction.GuestImage
-import com.phoshdroid.app.extraction.GuestImageChainOutcome
 import com.phoshdroid.app.extraction.GuestImageInstaller
-import com.phoshdroid.app.extraction.GuestImageOutcome
-import com.phoshdroid.app.extraction.GuestImageOverlay
 import com.phoshdroid.app.extraction.OverlayBackup
-import com.phoshdroid.app.extraction.ensureChain
 import com.phoshdroid.app.launch.GuestOverlay
+import com.phoshdroid.app.launch.GuestRuntimeAccess
+import com.phoshdroid.app.launch.HostRuntimeUpdate
+import com.phoshdroid.app.proot.ProotLinkStorage
 import com.phoshdroid.app.launch.GuestOverlayAssets
 import com.phoshdroid.app.launch.SessionPrep
 import com.phoshdroid.app.proot.HeadlessExitEvent
@@ -987,9 +986,14 @@ class TensorFoldActivity : AppCompatActivity() {
                     if (ProotService.isHeadlessRunning() && ProotService.currentHeadlessModelPath == entry.path) {
                         return@withContext "session is still serving ${entry.path}"
                     }
-                    val targetDir = ModelDownloadPlan.modelFinalDir(guestRootfsDir(), entry.path)
-                    if (!targetDir.exists()) return@withContext null
-                    if (targetDir.deleteRecursively()) null else "could not remove ${targetDir.path}"
+                    try {
+                        GuestRuntimeAccess.withWritableRoot(this@TensorFoldActivity) { root ->
+                            val targetDir = ModelDownloadPlan.modelFinalDir(root, entry.path)
+                            if (!targetDir.exists() || targetDir.deleteRecursively()) null else "could not remove ${targetDir.path}"
+                        }
+                    } catch (e: Exception) {
+                        e.message ?: "could not access the runtime"
+                    }
                 }
             if (error != null) {
                 showDownloadError(getString(R.string.tf_download_delete_failed, entry.name, error))
@@ -1025,15 +1029,21 @@ class TensorFoldActivity : AppCompatActivity() {
             positiveAccent = true,
             onPositive = {
                 lifecycleScope.launch {
-                    withContext(Dispatchers.IO) {
-                        val stagingDir = ModelDownloadPlan.modelStagingDir(guestRootfsDir(), entry.path)
-                        stagingDir.deleteRecursively()
-                        stagingDir.parentFile?.let { parent ->
-                            if (parent.isDirectory && parent.list().isNullOrEmpty()) {
-                                parent.delete()
+                    val error = withContext(Dispatchers.IO) {
+                        try {
+                            GuestRuntimeAccess.withWritableRoot(this@TensorFoldActivity) { root ->
+                                val stagingDir = ModelDownloadPlan.modelStagingDir(root, entry.path)
+                                check(!stagingDir.exists() || stagingDir.deleteRecursively()) { "Could not discard staged files" }
+                                stagingDir.parentFile?.let { parent ->
+                                    if (parent.isDirectory && parent.list().isNullOrEmpty()) parent.delete()
+                                }
                             }
+                            null
+                        } catch (e: Exception) {
+                            e.message ?: "could not access the runtime"
                         }
                     }
+                    if (error != null) showDownloadError(error)
                     refreshInstalledModels()
                     renderModelRows(forceRebuild = true)
                 }
@@ -1368,17 +1378,13 @@ class TensorFoldActivity : AppCompatActivity() {
         activeJob =
             lifecycleScope.launch {
                 try {
-                    if (stopDesktopFirst || ProotService.isRunning() || ProotService.isStopping()) {
-                        val needsStop = stopDesktopFirst || ProotService.isRunning()
+                    if (stopDesktopFirst || ProotService.hasLiveProcesses()) {
                         showProgress(
                             status = getString(R.string.tf_status_starting),
                             detail = getString(R.string.tf_progress_stopping_desktop),
                         )
                         withContext(Dispatchers.IO) {
-                            if (needsStop) {
-                                ProotService.stop(applicationContext)
-                            }
-                            ProotService.awaitStopped(PREVIOUS_SESSION_STOP_TIMEOUT_MS)
+                            ProotService.stopAndAwait(applicationContext, PREVIOUS_SESSION_STOP_TIMEOUT_MS)
                         }
                     }
 
@@ -1390,22 +1396,23 @@ class TensorFoldActivity : AppCompatActivity() {
                         return@launch
                     }
 
-                    val rootfsDir = guestRootfsDir()
                     val tmpDir = File(prefixDir(), "tmp")
                     withContext(Dispatchers.IO) {
                         SessionPrep(tmpDir).prepare(keepXServer = true)
-                        AiModelFile(rootfsDir).write(model.path)
-                        // The backend travels as ai-engine: written for llama.cpp, deleted for TensorFold,
-                        // whose guest path is then exactly the one it had before the file existed.
-                        val engineFile = AiEngineFile(rootfsDir)
-                        when (model.backend) {
-                            InferenceBackend.TENSORFOLD -> {
-                                if (!engineFile.clear()) android.util.Log.w(TAG, "tensorfold: could not delete ai-engine")
-                            }
-                            InferenceBackend.LLAMACPP -> {
-                                val launch = LlamaServerLaunch.build(model, pickLoopbackPort(), llamaThreadPlan())
-                                engineFile.write(launch)
-                                android.util.Log.i(TAG, "tensorfold: wrote ai-engine port=${launch.port} args=${launch.args}")
+                        GuestRuntimeAccess.withWritableRoot(this@TensorFoldActivity) { root ->
+                            AiModelFile(root).write(model.path)
+                            // The backend travels as ai-engine: written for llama.cpp, deleted for TensorFold,
+                            // whose guest path is then exactly the one it had before the file existed.
+                            val engineFile = AiEngineFile(root)
+                            when (model.backend) {
+                                InferenceBackend.TENSORFOLD -> {
+                                    if (!engineFile.clear()) android.util.Log.w(TAG, "tensorfold: could not delete ai-engine")
+                                }
+                                InferenceBackend.LLAMACPP -> {
+                                    val launch = LlamaServerLaunch.build(model, pickLoopbackPort(), llamaThreadPlan())
+                                    engineFile.write(launch)
+                                    android.util.Log.i(TAG, "tensorfold: wrote ai-engine port=${launch.port} args=${launch.args}")
+                                }
                             }
                         }
                     }
@@ -1602,30 +1609,25 @@ class TensorFoldActivity : AppCompatActivity() {
         val bootstrapDir = prefixDir()
         val extractor = AssetExtractor()
 
-        val bootstrapOutcome =
-            withContext(Dispatchers.IO) {
-                GuestImageInstaller.ensure(
-                    targetDir = bootstrapDir,
-                    image = GuestImage("bootstrap.bin", BuildConfig.VERSION_CODE.toLong()),
-                    openAsset = { assets.open("bootstrap.bin") },
-                    extractor = extractor,
-                    onWillExtract = {
-                        runOnUiThread {
-                            showProgress(
-                                status = getString(R.string.tf_status_extracting),
-                                detail = getString(R.string.tf_progress_extracting_termux),
-                            )
-                        }
-                    },
-                )
-            }
-        if (bootstrapOutcome is GuestImageOutcome.Failed) {
-            android.util.Log.e(TAG, "tensorfold: bootstrap extraction failed", bootstrapOutcome.cause)
-            showFailure(
-                status = getString(R.string.tf_status_stopped),
-                detail = getString(R.string.tf_error_extract_bootstrap),
+        if (!File(bootstrapDir, ".extraction_complete").exists()) {
+            showProgress(
+                status = getString(R.string.tf_status_extracting),
+                detail = getString(R.string.tf_progress_extracting_termux),
             )
-            return false
+            val extracted =
+                withContext(Dispatchers.IO) {
+                    GuestImageInstaller.installFresh(
+                        bootstrapDir, GuestImage("bootstrap.bin", BuildConfig.VERSION_CODE.toLong()),
+                        { assets.open("bootstrap.bin") }, extractor,
+                    )
+                }
+            if (!extracted) {
+                showFailure(
+                    status = getString(R.string.tf_status_stopped),
+                    detail = getString(R.string.tf_error_extract_bootstrap),
+                )
+                return false
+            }
         }
 
         val nativeLibDir = applicationInfo.nativeLibraryDir
@@ -1644,89 +1646,60 @@ class TensorFoldActivity : AppCompatActivity() {
         }
 
         val rootfsDir = guestRootfsDir()
-        // The flavour names its guest image (rootfs.bin for the desktop APK,
-        // rootfs-agent.bin for Omdroid Agent); the extractor takes the stream
-        // and sniffs the codec, so nothing below depends on the name. The
-        // marker names that image, so a new APK re-extracts over the old tree:
-        // system files are replaced, the user's home files win over the
-        // image's, and chats/models the image does not carry survive. A tree
-        // already on this base only takes the delta overlays it has not applied
-        // (none in the tensorfold flavour: its GUEST_IMAGE_OVERLAYS is empty).
-        val requiredBytes = BuildConfig.GUEST_IMAGE_REQUIRED_BYTES
-        val rootfsOutcome =
-            withContext(Dispatchers.IO) {
-                GuestImageInstaller.ensureChain(
-                    targetDir = rootfsDir,
-                    image = GuestImage(BuildConfig.GUEST_IMAGE_ASSET, BuildConfig.VERSION_CODE.toLong()),
-                    openAsset = { assets.open(BuildConfig.GUEST_IMAGE_ASSET) },
-                    overlays = GuestImageOverlay.parseList(BuildConfig.GUEST_IMAGE_OVERLAYS),
-                    openOverlay = { overlay -> assets.open(overlay.asset) },
-                    requiredBytes = requiredBytes,
-                    availableBytes = { StatFs(filesDir.absolutePath).availableBytes },
-                    extractor = extractor,
-                    keepExisting = GuestImageInstaller::keepGuestHome,
-                    onWillExtract = {
-                        runOnUiThread {
-                            showProgress(
-                                status = getString(R.string.tf_status_extracting),
-                                detail = getString(R.string.tf_progress_extracting_rootfs),
-                            )
-                        }
-                    },
-                    onWillApply = {
-                        runOnUiThread {
-                            showProgress(
-                                status = getString(R.string.tf_status_extracting),
-                                detail = getString(R.string.tf_progress_applying_update),
-                            )
-                        }
-                    },
-                    log = { android.util.Log.i(TAG, "tensorfold: rootfs-chain $it") },
-                )
-            }
-        when (rootfsOutcome) {
-            is GuestImageChainOutcome.NoSpace -> {
+        // Never write a new overlay or model selection into an old/unconfirmed
+        // runtime. Migration remains owned by the explicit desktop update flow.
+        if (File(rootfsDir, ".extraction_complete").exists() &&
+            (!GuestRuntimeAccess.matchesTarget(this) || GuestRuntimeAccess.pending(this))) {
+            showFailure(getString(R.string.tf_status_stopped), getString(R.string.tf_error_runtime_update))
+            return false
+        }
+        if (!File(rootfsDir, ".extraction_complete").exists()) {
+            showProgress(
+                status = getString(R.string.tf_status_extracting),
+                detail = getString(R.string.tf_progress_extracting_rootfs),
+            )
+            val availableBytes = StatFs(filesDir.absolutePath).availableBytes
+            if (availableBytes < BuildConfig.GUEST_IMAGE_REQUIRED_BYTES) {
                 showFailure(
                     status = getString(R.string.tf_status_stopped),
                     detail =
                         getString(
                             R.string.error_no_space,
-                            formatSize(rootfsOutcome.requiredBytes),
-                            formatSize(rootfsOutcome.availableBytes),
+                            formatSize(BuildConfig.GUEST_IMAGE_REQUIRED_BYTES),
+                            formatSize(availableBytes),
                         ),
                 )
                 return false
             }
-            is GuestImageChainOutcome.Failed -> {
-                val overlay = rootfsOutcome.overlay
-                android.util.Log.e(
-                    TAG,
-                    "tensorfold: rootfs ${if (overlay == null) "extraction" else "overlay $overlay"} failed",
-                    rootfsOutcome.cause,
-                )
+            rootfsDir.mkdirs()
+            val extracted =
+                withContext(Dispatchers.IO) {
+                    // The flavour names its guest image (rootfs.bin for the desktop APK,
+                    // rootfs-agent.bin for Omdroid Agent); the extractor takes the stream
+                    // and sniffs the codec, so nothing below depends on the name.
+                    GuestRuntimeAccess.prepareFreshRoot(this@TensorFoldActivity, rootfsDir)
+                }
+            if (!extracted) {
                 showFailure(
                     status = getString(R.string.tf_status_stopped),
-                    detail =
-                        if (overlay == null) {
-                            getString(R.string.tf_error_extract_rootfs)
-                        } else {
-                            getString(R.string.error_image_update, overlay)
-                        },
+                    detail = getString(R.string.tf_error_extract_rootfs),
                 )
                 return false
             }
-            is GuestImageChainOutcome.Ready -> {
-                android.util.Log.i(
-                    TAG,
-                    rootfsOutcome.extractedSha?.let { "tensorfold: rootfs-extracted sha=$it" }
-                        ?: "tensorfold: rootfs-extracted skipped",
-                )
-                if (rootfsOutcome.applied.isNotEmpty()) {
-                    android.util.Log.i(TAG, "tensorfold: rootfs-overlays applied=${rootfsOutcome.applied.joinToString(",")}")
-                }
-            }
         }
 
+        try {
+            withContext(Dispatchers.IO) { GuestRuntimeAccess.prepareImageOverlays(this@TensorFoldActivity, rootfsDir) }
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            showFailure(getString(R.string.tf_status_stopped), getString(R.string.tf_error_runtime_update))
+            return false
+        }
+
+        if (GuestRuntimeAccess.availableRoot(this) == null) {
+            showFailure(getString(R.string.tf_status_stopped), getString(R.string.tf_error_runtime_update))
+            return false
+        }
         if (File(rootfsDir, ".extraction_complete").exists()) {
             showProgress(
                 status = getString(R.string.tf_status_extracting),
@@ -1734,6 +1707,14 @@ class TensorFoldActivity : AppCompatActivity() {
             )
             try {
                 withContext(Dispatchers.IO) {
+                    val manifest = assets.open(HostRuntimeUpdate.MANIFEST_ASSET).use(HostRuntimeUpdate.Manifest::read)
+                    HostRuntimeUpdate(File(filesDir, "host-runtime")).prepare(manifest, { assets.open("bootstrap.bin") }) { input, target ->
+                        GuestImageInstaller.installFresh(
+                            target, GuestImage("bootstrap.bin", BuildConfig.VERSION_CODE.toLong()),
+                            { input }, extractor,
+                        )
+                    }
+                    ProotLinkStorage.prepare(rootfsDir)
                     val t0 = SystemClock.elapsedRealtime()
                     val overlay = GuestOverlayAssets(assets)
                     val files = overlay.manifest()
@@ -1745,7 +1726,9 @@ class TensorFoldActivity : AppCompatActivity() {
                     )
                 }
             } catch (e: Exception) {
-                android.util.Log.w(TAG, "tensorfold: guest-overlay sync failed: ${e.message}", e)
+                android.util.Log.w(TAG, "tensorfold: guest preparation failed: ${e.message}", e)
+                showFailure(getString(R.string.tf_status_stopped), getString(R.string.error_host_runtime_update))
+                return false
             }
         }
         return true
@@ -1786,8 +1769,7 @@ class TensorFoldActivity : AppCompatActivity() {
         }
     }
 
-    private fun guestRootfsDir(): File =
-        File(prefixDir(), "var/lib/proot-distro/installed-rootfs/${ProotService.DISTRO_NAME}")
+    private fun guestRootfsDir(): File = GuestRuntimeAccess.selectedRoot(this)
 
     private fun readAiLogTail(maxLines: Int = 20): String =
         try {

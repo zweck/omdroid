@@ -1,7 +1,7 @@
 # Omamobile plugins vendored into Omdroid
 
 Upstream: https://github.com/derekross/omamobile
-Commit ported: `b5baaea7a96733a587b53e8669fde4301769fd5f` (shallow clone, 2026-11-24)
+Commit ported: `d9f42e3b0c2d35a3f6f642f206fd8688daf67ebe` (2026-11-29)
 Licence: MIT (`LICENSE` in this directory is upstream's, unchanged).
 
 ## What was copied
@@ -71,3 +71,26 @@ Two upstream frictions were resolved without touching upstream code:
 the five plugin directories into `~/.config/omarchy/plugins/` and symlinks the
 `bin/` scripts into `/usr/local/bin/`, then `omarchy-plugin-index.sh` builds the
 plugin index the shell reads under proot.
+
+## Mainline catch-up (2026-11-29)
+
+Adopted current upstream bar/card layout and Bluetooth models. The new per-icon
+network, Bluetooth and battery cards route to the Android-backed quick-settings
+sheet when hosted by Omdroid; their native Linux service models stay lazy. Native
+Omamobile keeps its per-icon cards. Android charging/full and radio observations
+remain the source of bar state. BoundTile coerces an unavailable backend's enabled
+and available values to false to avoid assigning undefined to QML bool properties.
+
+All vendored helper programs were compared as well: launch and home are unchanged
+upstream. The cell watcher now uses a systemd data service on native phones, so its
+existing Android stub remains intentional; Android owns the modem. Browser and
+call stubs also remain necessary. No additional hardware-only plugin was enabled.
+
+This port is a local candidate. Settled quick-settings layout, touch and rotation
+are device validation gates, not assumed results of a clean merge.
+
+The launcher now instantiates VoiceLinkClient only when the registry contains
+`omamobile.voice`. This removes a missing-component error for the intentionally
+unbundled plugin while preserving dynamic/user installation. Generated APK and
+rootfs copies receive explicit QtQuick 6.11 imports; the vendored source retains
+upstream imports for clean future merges.

@@ -5,10 +5,9 @@ Chromium only speaks the compositor's text-input protocol (`zwp_text_input_v3`) 
 client started with `--enable-wayland-ime`; that is the signal the session's sensor turns into
 the `omdroid-text-focus` record the host reads (docs/omarchy/ime-text-focus-host.md).
 
-Where the flags go. The image's `/usr/bin/chromium` is Arch's Chromium launcher (a compiled
-launcher, not the shell wrapper): `--help` lists the files it reads and in which order —
-`/etc/chromium-flags.conf`, then `$XDG_CONFIG_HOME/chromium-flags.conf` (or
-`$HOME/.config/chromium-flags.conf`). The desktop entry runs an absolute
+Where the flags go. The current packaged `/usr/bin/chromium` is a shell launcher that reads
+`$XDG_CONFIG_HOME/chromium-flags.conf` (or `$HOME/.config/chromium-flags.conf`) before its
+command-line arguments. The desktop entry runs an absolute
 `Exec=/usr/bin/chromium %U`, which `/usr/local/bin/chromium` (our `chromium-proot` link) cannot
 shadow, so the user's flags file is the one place that reaches every launch path — dock, menu,
 `omarchy-launch-browser` and a terminal alike.
@@ -17,9 +16,8 @@ The image's file pins `--ozone-platform=x11`, and an X11 Chromium cannot reach t
 text-input protocol at all: the image's Xwayland has no text-input bridge (no
 `zwp_text_input_v3` in its strings). So the ozone platform has to move for the flag to do
 anything, and that is a rendering change — hence `--wayland`, which is off unless the caller
-asks for it. Turning it on comments the platform lines out rather than appending a second
-`--ozone-platform`, because Chromium's command line would otherwise still answer with the
-first one it was given.
+asks for it. Turning it on comments the platform lines out so the file has only one active
+`--ozone-platform` selection, independent of duplicate-switch precedence.
 
 Usage: omdroid-chromium-flags.py apply [--wayland] | remove | show
 Every mode is idempotent and only ever touches its own marked lines. The file is written as

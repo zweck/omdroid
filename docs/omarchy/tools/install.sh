@@ -14,7 +14,7 @@ set -u
 export PATH="$HOME/Android/Sdk/platform-tools:$PATH"
 T=${TABLET_SERIAL:?set TABLET_SERIAL to the adb serial of the test device}
 HERE=$(cd "$(dirname "$0")" && pwd)
-APK=${1:-$HERE/../../../app/build/outputs/apk/debug/app-debug.apk}
+APK=${1:-$HERE/../../../app/build/outputs/apk/omdroid/debug/app-omdroid-debug.apk}
 PKG=com.phoshdroid.app
 REMOTE=/sdcard/Download/omdroid-debug.apk
 [ -f "$APK" ] || { echo "INSTALL: FAIL no apk at $APK"; exit 1; }

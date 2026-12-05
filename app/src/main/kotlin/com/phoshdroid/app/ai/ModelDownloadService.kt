@@ -17,6 +17,7 @@ import androidx.core.app.NotificationCompat
 import com.phoshdroid.app.PhoshdroidApp
 import com.phoshdroid.app.R
 import com.phoshdroid.app.TensorFoldActivity
+import com.phoshdroid.app.launch.GuestRuntimeAccess
 import com.phoshdroid.app.proot.ProotService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -225,48 +226,57 @@ class ModelDownloadService : Service() {
                     )
                     val result =
                         try {
-                            downloader.downloadAndInstall(
-                                model = model,
-                                rootfsDir = rootfsDir,
-                                cancelled = cancelled,
-                                onProgress = { progress ->
-                                    if (!cancelled.get()) {
-                                        _state.value =
-                                            ModelDownloadState.Downloading(
-                                                modelId = model.id,
-                                                modelName = model.name,
-                                                progress = progress,
+                            if (!cancelled.get()) {
+                                GuestRuntimeAccess.prepareFreshRoot(
+                                    this@ModelDownloadService, rootfsDir, checkNotNull(model.download).totalBytes,
+                                )
+                            }
+                            GuestRuntimeAccess.withWritableRoot(this@ModelDownloadService) { selectedRoot ->
+                                check(selectedRoot == rootfsDir) { "The selected runtime changed; retry the download" }
+                                downloader.downloadAndInstall(
+                                    model = model,
+                                    rootfsDir = rootfsDir,
+                                    cancelled = cancelled,
+                                    onProgress = { progress ->
+                                        if (!cancelled.get()) {
+                                            _state.value =
+                                                ModelDownloadState.Downloading(
+                                                    modelId = model.id,
+                                                    modelName = model.name,
+                                                    progress = progress,
+                                                )
+                                            maybeUpdateNotification(
+                                                title = getString(R.string.tf_download_notif_title, model.name),
+                                                text = progress.formattedWithRate(),
+                                                progress = progress.percent,
+                                                indeterminate = false,
+                                                force = false,
                                             )
-                                        maybeUpdateNotification(
-                                            title = getString(R.string.tf_download_notif_title, model.name),
-                                            text = progress.formattedWithRate(),
-                                            progress = progress.percent,
-                                            indeterminate = false,
-                                            force = false,
-                                        )
-                                    }
-                                },
-                                onVerifying = { filePath, progress ->
-                                    if (!cancelled.get()) {
-                                        _state.value =
-                                            ModelDownloadState.Verifying(
-                                                modelId = model.id,
-                                                modelName = model.name,
-                                                filePath = filePath,
-                                                progress = progress,
+                                        }
+                                    },
+                                    onVerifying = { filePath, progress ->
+                                        if (!cancelled.get()) {
+                                            _state.value =
+                                                ModelDownloadState.Verifying(
+                                                    modelId = model.id,
+                                                    modelName = model.name,
+                                                    filePath = filePath,
+                                                    progress = progress,
+                                                )
+                                            maybeUpdateNotification(
+                                                title = getString(R.string.tf_download_notif_verifying, model.name),
+                                                text = getString(R.string.tf_download_notif_verifying_file, filePath),
+                                                progress = progress.percent,
+                                                indeterminate = true,
+                                                force = true,
                                             )
-                                        maybeUpdateNotification(
-                                            title = getString(R.string.tf_download_notif_verifying, model.name),
-                                            text = getString(R.string.tf_download_notif_verifying_file, filePath),
-                                            progress = progress.percent,
-                                            indeterminate = true,
-                                            force = true,
-                                        )
-                                    }
-                                },
-                            )
+                                        }
+                                    },
+                                )
+                            }
                         } catch (e: Exception) {
-                            ModelDownloadResult.Failed(null, e.message ?: e.javaClass.simpleName)
+                            if (cancelled.get()) ModelDownloadResult.Cancelled
+                            else ModelDownloadResult.Failed(null, e.message ?: e.javaClass.simpleName)
                         }
 
                     val now = System.currentTimeMillis()
@@ -437,11 +447,7 @@ class ModelDownloadService : Service() {
         }
     }
 
-    private fun guestRootfsDir(): File =
-        File(
-            File(applicationContext.filesDir, "usr"),
-            "var/lib/proot-distro/installed-rootfs/${ProotService.DISTRO_NAME}",
-        )
+    private fun guestRootfsDir(): File = GuestRuntimeAccess.selectedRoot(this)
 
     companion object {
         private const val TAG = "Phoshdroid"

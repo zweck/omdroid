@@ -55,6 +55,20 @@ object ProcTree {
 
     fun descendants(root: Int): List<Int> = descendantsOf(root, readParents())
 
+    /** PRoot still traces daemonized workers even after their parent becomes init. */
+    fun tracees(tracer: Int, proc: File = File("/proc")): List<Int> =
+        checkNotNull(proc.listFiles()) { "Cannot inspect guest update processes" }.mapNotNull { dir ->
+            val pid = dir.name.toIntOrNull() ?: return@mapNotNull null
+            val owner = try {
+                File(dir, "status").useLines { lines ->
+                    lines.firstOrNull { it.startsWith("TracerPid:") }?.substringAfter(':')?.trim()?.toIntOrNull()
+                }
+            } catch (_: Exception) {
+                null // Other Android UIDs and processes that exited are not readable.
+            }
+            pid.takeIf { owner == tracer }
+        }
+
     /** One line of facts about a process that will not die, for the log. */
     fun status(pid: Int): String =
         try {

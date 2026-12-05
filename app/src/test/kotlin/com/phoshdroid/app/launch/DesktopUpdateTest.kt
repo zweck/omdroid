@@ -21,9 +21,9 @@ class DesktopUpdateTest {
     private val journal get() = File(parent, ".omdroid-desktop-transaction")
 
     private fun oldDesktop() {
-        File(live, "version").apply { parentFile.mkdirs(); writeText("old") }
-        File(root, "home/omarchy/project.txt").apply { parentFile.mkdirs(); writeText("user work") }
-        File(root, "var/lib/pacman/local/custom-package/desc").apply { parentFile.mkdirs(); writeText("installed") }
+        File(live, "version").apply { parentFile!!.mkdirs(); writeText("old") }
+        File(root, "home/omarchy/project.txt").apply { parentFile!!.mkdirs(); writeText("user work") }
+        File(root, "var/lib/pacman/local/custom-package/desc").apply { parentFile!!.mkdirs(); writeText("installed") }
     }
 
     private fun payload(extra: (TarArchiveOutputStream) -> Unit = {}): ByteArray {
@@ -76,7 +76,7 @@ class DesktopUpdateTest {
             val bytes = payload()
             journal.writeText(manifest(bytes).sha256 + "\n")
             if (step >= 1) assertTrue(live.renameTo(previous))
-            if (step >= 2) File(live, "broken").apply { parentFile.mkdirs(); writeText("new") }
+            if (step >= 2) File(live, "broken").apply { parentFile!!.mkdirs(); writeText("new") }
             val update = DesktopUpdate(root)
             assertFalse(update.install(manifest(bytes)) { error("interrupted payload must not be unpacked again") })
             assertTrue(update.isRejected(manifest(bytes)))

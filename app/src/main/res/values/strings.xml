@@ -1,6 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="guest_update_notification">Updating desktop packages. Your previous desktop is preserved.</string>
+    <string name="guest_update_restart">Restart Android once, then open Omdroid to update your desktop. This closes files that other apps may still have open.</string>
+    <string name="guest_update_retry">The desktop update did not finish. Your previous desktop is preserved. Tap Start again to retry.</string>
+    <string name="error_guest_runtime_update">This desktop needs a dependency update before this version can start. Your desktop files are preserved. The previous Omdroid APK can still use them.</string>
+    <string name="error_host_runtime_update">Could not update desktop components. Your existing desktop files are preserved.</string>
     <string name="updating_desktop">Updating desktop…</string>
+    <string name="guest_update_stage_elapsed">%1$s · %2$s elapsed</string>
+    <string name="guest_update_preparing">Preparing update</string>
+    <string name="guest_update_checking_storage">Checking storage</string>
+    <string name="guest_update_copying">Copying your desktop</string>
+    <string name="guest_update_checking_packages">Checking packages and your apps</string>
+    <string name="guest_update_downloading">Downloading packages</string>
+    <string name="guest_update_installing">Installing packages</string>
+    <string name="guest_update_verifying">Checking the updated desktop</string>
+    <string name="guest_update_settings">Updating desktop settings</string>
+    <string name="guest_update_desktop_files">Installing desktop files</string>
+    <string name="guest_update_finishing">Finishing update</string>
     <string name="error_desktop_update">The desktop update could not be installed. Your files are safe. Retry to restore the previous desktop and try again.</string>
     <string name="app_name">Omdroid</string>
     <string name="notification_title">Omarchy desktop is running</string>
@@ -152,6 +168,7 @@
     <string name="tf_error_webview">Could not load local chat page: %1$s</string>
     <string name="tf_copy_hint">Tap error details to copy</string>
     <string name="tf_copied">Copied to clipboard</string>
+    <string name="tf_error_runtime_update">The installed runtime needs an update before Omdroid Agent can start. Existing files have been preserved. Complete the desktop update in Omdroid; standalone Agent upgrades are not supported yet.</string>
 
     <!-- In-app model downloads -->
     <string name="tf_download_channel_name">Omdroid Agent Downloads</string>

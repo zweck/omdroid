@@ -324,7 +324,9 @@ git config core.hooksPath .githooks     # optional: pre-push runs the unit tests
 ```
 
 The two guest images are separate artifacts, and each flavour stages only the one
-it ships:
+it ships. Set `OMDROID_GRAPHICS_PACKAGE`, `OMDROID_GRAPHICS_KEY` and
+`OMDROID_GRAPHICS_FINGERPRINT` to the reviewed signed graphics artifact and its
+public key before packaging; see [the runtime build instructions](rootfs/graphics-runtime/README.md).
 
 ```bash
 ./rootfs/package-omarchy-rootfs.sh                    # desktop guest -> rootfs.bin (long)
@@ -336,9 +338,9 @@ it ships:
 
 `docs/omarchy/tools/build-chain.sh` is the desktop build end to end: it repacks
 the guest, verifies the overlay inside the image, deletes the old APK, assembles
-and runs the unit tests. The toolchain is JDK 17, Gradle 8.11.1, AGP 8.7.3 and
-Kotlin 2.1.0, with `compileSdk`/`targetSdk` 35, `minSdk` 31 and NDK
-27.2.12479018.
+and runs the unit tests. The toolchain is JDK 17, Gradle 9.5.0, AGP 9.3.3 and
+AGP's built-in Kotlin 2.4.21, with `compileSdk` 37.2, `targetSdk` 35, `minSdk` 31
+and host NDK 27.2.12479018. The embedded X11 module uses NDK 29.
 
 Four packaging notes. The guest packager caches the upstream bundle in
 `~/omarchy-payload` (override with `OMARCHY_PAYLOAD_DIR`), so it is not tied to one

@@ -109,6 +109,14 @@ The next pass keeps the drawn-desktop contract and the pinned payload intact:
   notifications. It keeps the old polling fallback without making keyboard focus
   and readiness compete for the same native watch.
 
+Mobile mode updates its marked `looknfeel.lua` block in place and leaves an
+unchanged file untouched. Moving that block to the end on every launch made
+the completeness helper move its own block afterward, invalidating the
+content-based setup cache on every mobile start. User rules retain their
+position relative to the mobile block; animation changes replace only that
+block, and desktop mode removes it. The regression suite exercises the real
+UI and completeness scripts together, including user edits and mode changes.
+
 Regression checks: `test_setup_cache.py`, `complete-hook-test.sh`,
 `mobile-ui-test.sh <looknfeel.lua>`, `GuestOverlayTest`, and the existing readiness
 decision tests. `python3 docs/omarchy/tools/verify-overlay-apk.py <apk>` verifies

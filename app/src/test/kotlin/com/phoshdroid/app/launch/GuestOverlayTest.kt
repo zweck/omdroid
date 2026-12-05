@@ -28,11 +28,45 @@ class GuestOverlayTest {
 
     @Test
     fun `unchanged overlay verifies disk without opening APK assets`() {
-        File(guestRoot, "start.sh").writeText("correct")
+        File(guestRoot, "start.sh").apply { writeText("correct"); setExecutable(true) }
         val changed = GuestOverlay.sync(listOf(entry("start.sh", "correct")), guestRoot) {
             error("Unchanged APK asset was opened")
         }
         assertTrue(changed.isEmpty())
+    }
+
+    @Test
+    fun `unchanged script with lost execute permission is repaired without asset read or content rewrite`() {
+        val target = File(guestRoot, "session-child.sh").apply {
+            writeText("#!/bin/sh\nexit 0\n")
+            setExecutable(false, false)
+            setLastModified(1234000)
+        }
+        val originalMtime = target.lastModified()
+        val changed = GuestOverlay.sync(listOf(entry("session-child.sh", target.readText())), guestRoot) {
+            error("Mode repair should not open the APK asset")
+        }
+        assertEquals(listOf("session-child.sh"), changed)
+        assertEquals("rwxr-xr-x", permissions(target))
+        assertEquals(originalMtime, target.lastModified())
+    }
+
+    @Test
+    fun `cached script repairs lost execute permission without hashing or asset read`() {
+        val target = File(guestRoot, "session-child.sh").apply {
+            writeText("#!/bin/sh\nexit 0\n")
+            setExecutable(true)
+        }
+        val entries = listOf(entry("session-child.sh", target.readText()))
+        GuestOverlay.sync(entries, guestRoot) { error("No asset read expected") }
+        val mtime = target.lastModified()
+        target.setExecutable(false, false)
+        val changed = GuestOverlay.sync(entries, guestRoot,
+            { error("Cached mode repair should not read assets") },
+            { _, _ -> error("Cached mode repair should not hash content") })
+        assertEquals(listOf("session-child.sh"), changed)
+        assertEquals("rwxr-xr-x", permissions(target))
+        assertEquals(mtime, target.lastModified())
     }
 
     @Test
@@ -88,6 +122,7 @@ class GuestOverlayTest {
         val target = File(guestRoot, "etc/phoshdroid/fit-x11.py").apply {
             parentFile!!.mkdirs()
             writeBytes(content)
+            setExecutable(true)
             setLastModified(1_700_000_000_000L)
         }
 
@@ -115,12 +150,13 @@ class GuestOverlayTest {
     }
 
     @Test
-    fun `sets the executable bit on scripts and bundled vulkan_tf engine`() {
+    fun `sets the executable bit on scripts and bundled native helpers`() {
         GuestOverlay.sync(
             mapOf(
                 "etc/phoshdroid/start.sh" to "#!/bin/sh\n".toByteArray(),
                 "etc/phoshdroid/fit-x11.py" to "print(1)\n".toByteArray(),
                 "etc/phoshdroid/ai/bin/vulkan_tf" to byteArrayOf(0x7f, 'E'.code.toByte(), 'L'.code.toByte(), 'F'.code.toByte()),
+                "etc/phoshdroid/bin/omdroid-ime-type" to byteArrayOf(0x7f, 'E'.code.toByte(), 'L'.code.toByte(), 'F'.code.toByte()),
             ),
             guestRoot,
         )
@@ -128,6 +164,7 @@ class GuestOverlayTest {
         assertEquals("rwxr-xr-x", permissions(File(guestRoot, "etc/phoshdroid/start.sh")))
         assertEquals("rwxr-xr-x", permissions(File(guestRoot, "etc/phoshdroid/fit-x11.py")))
         assertEquals("rwxr-xr-x", permissions(File(guestRoot, "etc/phoshdroid/ai/bin/vulkan_tf")))
+        assertEquals("rwxr-xr-x", permissions(File(guestRoot, "etc/phoshdroid/bin/omdroid-ime-type")))
     }
 
     @Test

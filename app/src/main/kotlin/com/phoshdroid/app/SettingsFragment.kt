@@ -10,11 +10,16 @@ import androidx.appcompat.app.AlertDialog
 import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
+import androidx.lifecycle.lifecycleScope
+import com.phoshdroid.app.launch.GuestRuntimeAccess
 import com.phoshdroid.app.launch.UiMode
 import com.phoshdroid.app.launch.UiModeFile
-import com.phoshdroid.app.proot.ProotService
 import com.phoshdroid.app.storage.ShareRule
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.CancellationException
 
 class SettingsFragment : PreferenceFragmentCompat() {
 
@@ -63,14 +68,16 @@ class SettingsFragment : PreferenceFragmentCompat() {
                     rootfs == null -> {
                         Toast.makeText(
                             requireContext(),
-                            "The desktop image is not extracted yet; set this after the first start",
+                            "Start the desktop and finish any pending update before changing its layout",
                             Toast.LENGTH_LONG,
                         ).show()
                         false
                     }
                     else ->
                         try {
-                            UiModeFile(rootfs).writePin(newValue as String)
+                            GuestRuntimeAccess.withWritableRoot(requireContext()) {
+                                UiModeFile(it).writePin(newValue as String)
+                            }
                             refreshUiModePin()
                             true
                         } catch (e: Exception) {
@@ -93,13 +100,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
         pref.summary = pref.entry ?: ""
     }
 
-    /** The extracted guest rootfs, or null before the first extraction. */
+    /** The confirmed selected guest, or null until extraction/update finishes. */
     private fun guestRootfs(): File? {
-        val dir =
-            File(
-                requireContext().filesDir,
-                "usr/var/lib/proot-distro/installed-rootfs/${ProotService.DISTRO_NAME}",
-            )
+        val dir = GuestRuntimeAccess.availableRoot(requireContext()) ?: return null
         return if (dir.isDirectory) dir else null
     }
 
@@ -145,14 +148,18 @@ class SettingsFragment : PreferenceFragmentCompat() {
             .setTitle("Reset to Factory")
             .setMessage("This will stop the desktop and re-extract the rootfs. Your changes inside Omarchy will be lost. Continue?")
             .setPositiveButton("Reset") { _, _ ->
-                ProotService.stop(requireContext())
-                val filesDir = requireContext().filesDir
-                File(filesDir, "rootfs/.extraction_complete").delete()
-                File(
-                    filesDir,
-                    "usr/var/lib/proot-distro/installed-rootfs/${ProotService.DISTRO_NAME}",
-                ).deleteRecursively()
-                requireActivity().recreate()
+                val app = requireContext().applicationContext
+                lifecycleScope.launch {
+                    try {
+                        runInterruptible(Dispatchers.IO) { GuestRuntimeAccess.reset(app) }
+                        startActivity(Intent(app, LauncherActivity::class.java))
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        AlertDialog.Builder(requireContext()).setTitle("Desktop reset did not finish")
+                            .setMessage(error.message).setPositiveButton(android.R.string.ok, null).show()
+                    }
+                }
             }
             .setNegativeButton("Cancel", null)
             .show()

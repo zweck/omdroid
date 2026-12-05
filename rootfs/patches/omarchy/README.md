@@ -1,16 +1,16 @@
 # Pinned Omarchy Android adaptations
 
-`../../desktop.lock.json` pins Omarchy **v4.6.0-rc1**, resolved commit
-`745271ccd293fc2e7a233b269004a9926a5c6cb4`, and its source archive checksum.
+`../../desktop.lock.json` pins Omarchy **4.6.0**, resolved commit
+`1b37ae97a9c2f52ed8ad156182f6b6505175d10e`, and its source archive checksum.
 `package-desktop.py` applies these patches with `git apply --check`, copies the
 maintained Android bridge from the overlay, and builds a deterministic payload.
 Neither a moving branch nor `latest` selects the desktop source.
 
-The patch retains the upstream 4.6 UI and command behavior while adapting:
+The patch retains the upstream UI and command behavior while adapting:
 
 - Shell launch, application launch and IPC to a guest without user systemd.
 - Plugin discovery to the prebuilt, length-framed index. First-party adapters
-  live inside their original source directories, preserving 4.6's trust checks.
+  live inside their original source directories, preserving upstream trust checks.
 - Wi-Fi, Bluetooth and audio to the existing Android bridge, using native
   Omarchy panel components and retaining Android's permission/confirmation flow.
 - Display controls to the nested output, and services without guest hardware.
@@ -19,22 +19,35 @@ The patch retains the upstream 4.6 UI and command behavior while adapting:
 - Agent usage refresh after the startup cover finishes, with at most two
   collectors running concurrently under PRoot. Cached records remain visible;
   explicit refreshes and the normal periodic refresh are retained.
-- On-demand bar-widget components under PRoot: the built-in bar publishes all
+- On-demand bar-widget components: the built-in bar publishes all
   widget metadata, but imports a widget implementation only when configured in
-  the layout. Native sessions and custom bars retain eager component loading.
+  the layout. Native sessions retain upstream lazy loading; custom bars keep their eager catalogue.
 - Cacheable shared QML modules: Commons and Ui retain their module identifiers
   while loading from the APK's fixed `/usr/share/omarchy` installation path.
 - Initial wallpaper path reuse under PRoot: consume the launcher's resolved
   path once; later service creation and plugin reload resolve the current link.
 
 The older runtime adaptations originate in BlackFireAlex/omarchy-android
-v0.1.1 (MIT; see `LICENSE.android`). They are rebased here onto 4.6 rather than
+v0.1.1 (MIT; see `LICENSE.android`). They are rebased here onto the selected current source rather than
 applying the old patches with rejected hunks. Existing Omdroid Android controls
 are likewise ported to the current upstream panels. The source tree retains
 Omarchy's own license.
 
-The existing Hyprland, aquamarine, Mesa, Qt and Quickshell binaries remain
-pinned by the base bundle and Omdroid's compositor packages. This does not run
-desktop package migrations, install Omarchy's entire desktop application set,
-or perform an Arch system upgrade. Application packages already installed by
-the user remain in place.
+The package locks and owned graphics package select the current compatible
+Hyprland, aquamarine, Mesa, Qt and Quickshell cohort. See
+`../../guest-update/README.md` for signed full guest migration and user-package
+preservation. The desktop payload alone does not upgrade guest packages.
+
+Agent collection retains current Omarchy's two-worker limit on both native and
+PRoot sessions. The Android adaptation waits directly on tracked child PIDs,
+avoiding repeated jobs/wc subprocesses, and defers the initial automatic refresh
+until desktop readiness. Provider filters, error status, manual refresh and
+periodic refresh are covered by the packaged scheduler/QML tests.
+
+Patch number 0006 is reserved for the startup-cover follow-up. Patch 0007
+carries the landed icon-scan change. Package-provider and custom-launcher preservation use 0008 and
+0009 so this series has no duplicate sequence numbers.
+
+The final 4.6.0 port preserves upstream command discovery in `/usr/bin` and
+uses the current effective bar configuration when deciding which widgets to
+load. Custom bars retain access to the full widget catalogue.

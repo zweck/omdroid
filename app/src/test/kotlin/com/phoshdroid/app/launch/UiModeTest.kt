@@ -177,7 +177,7 @@ class UiModeTest {
 
     @Test
     fun `a pinned mode is never overwritten by a rule change`() {
-        pinFile.parentFile.mkdirs()
+        pinFile.parentFile!!.mkdirs()
         pinFile.writeText("mobile\n")
 
         val desktopRule = apply(keyboard = true)
@@ -192,9 +192,9 @@ class UiModeTest {
 
     @Test
     fun `a pinned desktop survives a mobile rule`() {
-        pinFile.parentFile.mkdirs()
+        pinFile.parentFile!!.mkdirs()
         pinFile.writeText("desktop")
-        modeFile.parentFile.mkdirs()
+        modeFile.parentFile!!.mkdirs()
         modeFile.writeText("desktop")
 
         val outcome = apply(keyboard = false)
@@ -206,7 +206,7 @@ class UiModeTest {
 
     @Test
     fun `a pin of auto is not a pin`() {
-        pinFile.parentFile.mkdirs()
+        pinFile.parentFile!!.mkdirs()
         pinFile.writeText("auto\n")
 
         val outcome = apply()
@@ -245,7 +245,7 @@ class UiModeTest {
 
     @Test
     fun `the outcome names the mode just written, not the one it replaced`() {
-        modeFile.parentFile.mkdirs()
+        modeFile.parentFile!!.mkdirs()
         modeFile.writeText("mobile\n")
         val desktop = apply(keyboard = true)
         assertEquals(UiMode.DESKTOP, desktop.written)
@@ -257,7 +257,7 @@ class UiModeTest {
 
     @Test
     fun `a pinned outcome names the pin the guest applies`() {
-        pinFile.parentFile.mkdirs()
+        pinFile.parentFile!!.mkdirs()
         pinFile.writeText("desktop\n")
         modeFile.writeText("mobile\n")
         val outcome = apply(keyboard = false)

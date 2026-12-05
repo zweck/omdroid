@@ -1,0 +1,11 @@
+--- a/src/extension/fake_id0/chroot.c
++++ b/src/extension/fake_id0/chroot.c
+@@ -73,7 +73,7 @@
+ 	/* Fetch guest path if we didn't already.  */
+ 	if (!from_sigsys) {
+ 		input = peek_reg(tracee, ORIGINAL, SYSARG_1);
+-		status = read_path(tracee, path, input);
++		status = read_path(tracee, path_guest, input);
+ 		if (status < 0)
+ 			return -errno;
+ 	}

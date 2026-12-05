@@ -8,7 +8,7 @@
  *                                    zero-collision scan across Adwaita, and the
  *                                    full cursor/focus state machine.
  *   --probe-plugin <so> <abi_hash>   dlopen(RTLD_LAZY) the compiled plugin .so,
- *                                    verify pluginAPIVersion() == "0.1",
+ *                                    verify pluginAPIVersion() == "0.2",
  *                                    __hyprland_api_get_client_hash() == <abi_hash>,
  *                                    and pluginInit/pluginExit symbols exist.
  *   --write-sample <dir>             Write sample "1 0 0\n" and "0\n" records
@@ -516,8 +516,8 @@ int probe_plugin(const char* so_path, const char* expected_abi) {
         failures++;
     } else {
         std::string v = api_ver();
-        if (v != "0.1") {
-            std::fprintf(stderr, "probe-plugin: pluginAPIVersion = \"%s\", want \"0.1\"\n",
+        if (v != "0.2") {
+            std::fprintf(stderr, "probe-plugin: pluginAPIVersion = \"%s\", want \"0.2\"\n",
                          v.c_str());
             failures++;
         }
@@ -558,7 +558,7 @@ int probe_plugin(const char* so_path, const char* expected_abi) {
     }
 
     if (failures == 0) {
-        std::printf("probe-plugin: PASS (api=0.1, abi=%s, disable-switch-init+exit=OK)\n",
+        std::printf("probe-plugin: PASS (api=0.2, abi=%s, disable-switch-init+exit=OK)\n",
                     got_abi ? got_abi : "");
     }
 

@@ -9,7 +9,7 @@ import android.provider.DocumentsContract.Root
 import android.provider.DocumentsProvider
 import android.webkit.MimeTypeMap
 import com.phoshdroid.app.R
-import com.phoshdroid.app.proot.ProotService
+import com.phoshdroid.app.launch.GuestRuntimeAccess
 import java.io.File
 import java.io.FileNotFoundException
 import java.nio.file.Files
@@ -38,16 +38,14 @@ class OmdroidDocumentsProvider : DocumentsProvider() {
     }
 
     private fun rootfsDir(): File =
-        File(
-            requireNotNull(context).filesDir,
-            "usr/var/lib/proot-distro/installed-rootfs/${ProotService.DISTRO_NAME}",
-        )
+        GuestRuntimeAccess.availableRoot(requireNotNull(context))
+            ?: throw FileNotFoundException("The desktop is being prepared; open Omdroid to continue")
 
     // ------------------------------------------------------------------ roots
 
     override fun queryRoots(projection: Array<out String>?): Cursor {
         val cursor = MatrixCursor(projection ?: DEFAULT_ROOT_PROJECTION)
-        val tree = tree()
+        val tree = try { tree() } catch (_: FileNotFoundException) { return cursor }
         if (!tree.extracted()) {
             log("queryRoots: guest not extracted, no root")
             return cursor

@@ -18,6 +18,10 @@ here="$(cd "$(dirname "$0")" && pwd)"
 
 # name:command. Ordered cheapest-first so a quick failure surfaces before the slow ones.
 tests=(
+  "ime-transport:python3 $here/test_ime_transport.py"
+  "bwrap-overlay:python3 $here/test_bwrap_overlay.py"
+  "uwsm-launch:python3 $here/test_uwsm_launch.py"
+  "curated-install:python3 $here/test_curated_install.py"
   "session-env:bash $here/session-env-test.sh"
   "xwayland-display:python3 $here/test_xwayland_display.py"
   "backgrounds:bash $here/backgrounds-test.sh"

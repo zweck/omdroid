@@ -221,6 +221,20 @@ function visibilityText(seconds) {
   return "Visible for " + minutes + ":" + (rest < 10 ? "0" : "") + rest
 }
 
+// ---------------------------------------------------------------- pairing window
+
+// Whether the adapter should accept pairing (BlueZ's Pairable) right now, for
+// a panel that owns that setting (it was off when the panel opened): only
+// while the owner pairs a device from the panel, or while the phone is
+// visible and the helper's agent is there to show the confirmation sheets.
+// Never while the panel is closed. Without the helper, visibility alone
+// doesn't turn pairing on: nothing could answer a device pairing to us.
+function pairableWanted(state) {
+  if (!state || !state.opened) return false
+  if (state.pairing) return true
+  return !!(state.visible && state.helper)
+}
+
 // ---------------------------------------------------------------- errors
 
 // BlueZ error name and message (from the agent helper) -> what to show.
@@ -238,12 +252,13 @@ function errorMessage(op, name, message) {
   if (/InProgress/.test(error)) return "Already in progress"
   if (/NoReply|Timeout/i.test(error)) return op === "pair" ? "Pairing timed out" : "Connection timed out"
   if (/ConnectionAttemptFailed/.test(error)) return "Couldn't connect. Is it in range?"
+  if (op === "disconnect") return "Couldn't disconnect"
   return op === "pair" ? "Pairing failed" : "Couldn't connect"
 }
 
 // Errors that mean the operation is already done.
 function isHarmless(name) {
-  return /AlreadyExists|AlreadyConnected/.test(String(name || ""))
+  return /AlreadyExists|AlreadyConnected|NotConnected/.test(String(name || ""))
 }
 
 // ---------------------------------------------------------------- agent
@@ -357,6 +372,7 @@ if (typeof module !== "undefined") {
     longPressActions: longPressActions,
     rowStatus: rowStatus,
     visibilityText: visibilityText,
+    pairableWanted: pairableWanted,
     errorMessage: errorMessage,
     isHarmless: isHarmless,
     parseHelperLine: parseHelperLine,

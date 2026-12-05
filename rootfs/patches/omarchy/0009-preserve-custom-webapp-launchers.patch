@@ -1,0 +1,13 @@
+--- a/migrations/1795961905.sh
++++ b/migrations/1795961905.sh
+@@ -12,7 +12,9 @@
+   IFS="|" read -r name handler url <<<"$app"
+   desktop_file=$applications/$name.desktop
+ 
+-  if [[ -f $desktop_file ]] && grep -q "^Exec=$handler" "$desktop_file" && ! grep -q '^StartupWMClass=' "$desktop_file"; then
++  if [[ -f $desktop_file ]] && grep -qE "^Exec=$handler([[:space:]]|$)" "$desktop_file" && ! grep -q '^StartupWMClass=' "$desktop_file"; then
++    # A user-edited launcher may omit its final newline. Keep Exec intact.
++    [[ -z $(tail -c1 "$desktop_file") ]] || printf '\n' >>"$desktop_file"
+     printf 'StartupWMClass=%s\n' "$(omarchy-webapp-window-class "$url")" >>"$desktop_file"
+   fi
+ done

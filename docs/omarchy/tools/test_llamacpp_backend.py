@@ -367,10 +367,15 @@ class GuestScript(unittest.TestCase):
         real_python = shutil.which("python3")
         write_shim(bin_ / "python3", f"""case "$*" in
   *"-m pip --version"*) exit 0 ;;
-  *qwen-demo-server.py*) printf '%s\\n' "$@" > "$HOME/proxy-argv"; exec sleep 30 ;;
+  *qwen-demo-server.py*) printf '%s\\n' "$0" > "$HOME/proxy-python"; printf '%s\\n' "$@" > "$HOME/proxy-argv"; exec sleep 30 ;;
 esac
 exec {real_python} "$@"
 """)
+        # The catch-up runs its proxy inside the offline private Python environment.
+        # Keep this argv fixture there too; otherwise a real venv bypasses the shim.
+        private_python = self.home / ".local/share/omdroid/python/bin/python3"
+        private_python.parent.mkdir(parents=True)
+        private_python.symlink_to(bin_ / "python3")
         write_shim(bin_ / "llama-server", """printf '%s\\n' "$@" > "$HOME/llama-argv"
 env | grep '^GGML_MOE_' | sort > "$HOME/llama-env"
 echo "LD_PRELOAD=${LD_PRELOAD:-unset}" >> "$HOME/llama-env"
@@ -412,6 +417,8 @@ exec /usr/bin/getconf "$@"
             "GGML_MOE_BIAS=0.005", "GGML_MOE_OVERLAP=1", "GGML_MOE_PAGER=1", "GGML_MOE_POOL=64", "GGML_MOE_READERS=4",
             "LD_PRELOAD=unset"])
         proxy = self.read_lines("proxy-argv")
+        self.assertEqual(self.read_lines("proxy-python"),
+                         [str(self.home / ".local/share/omdroid/python/bin/python3")])
         self.assertEqual(proxy[proxy.index("--engine") + 1], "unix:" + str(self.socket))
         self.assertEqual(proxy[proxy.index("--unix-socket") + 1], "/run/user/1000/omdroid-proxy.sock")
         self.assertIsNone(self.read_lines("tf-argv"))

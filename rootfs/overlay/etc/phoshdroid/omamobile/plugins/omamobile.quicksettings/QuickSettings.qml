@@ -2216,8 +2216,8 @@ Item {
     icon: backend ? backend.icon : ""
     label: TilesModel.label(tileId)
     status: backend ? backend.status : ""
-    active: !!backend && backend.enabled
-    available: !!backend && backend.available
+    active: !!backend && backend.enabled === true
+    available: !!backend && backend.available === true
     busy: !!backend && backend.busy === true
     details: !!backend && backend.details === true
     detailsUnavailable: !!backend && backend.detailsUnavailable === true

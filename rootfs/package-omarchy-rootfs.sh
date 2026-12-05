@@ -15,13 +15,15 @@
 # the /etc/phoshdroid/ai tree and the fake-root broker with its sudo client,
 # with the desktop compositor, shell, browser,
 # fonts and GUI toolkits left out. AGENT_EXCLUDE_PATHS below is the whole
-# difference beyond the overlay and the guest compositor packages, which the
-# agent variant never installs. rootfs/verify-agent-image.sh proves an agent
+# difference beyond the overlay. Both variants prepare the signed package
+# cohort; the agent variant removes desktop programs before archiving. rootfs/verify-agent-image.sh proves an agent
 # image carries the session's runtime and no desktop payload; the packager runs
 # it on every agent build and :app:assembleTensorfoldDebug runs it before it
 # packages assets, so a wrong image fails the build instead of the phone.
 #
-# Usage: ./rootfs/package-omarchy-rootfs.sh [--bundle PATH] [--variant full|agent]
+# Set OMDROID_GRAPHICS_PACKAGE, OMDROID_GRAPHICS_KEY and
+# OMDROID_GRAPHICS_FINGERPRINT, then run:
+# ./rootfs/package-omarchy-rootfs.sh [--bundle PATH] [--variant full|agent]
 # Requires ~6 GB free (staging copy + compressed output).
 
 set -euo pipefail
@@ -72,6 +74,10 @@ case "$VARIANT" in
         exit 2
         ;;
 esac
+
+: "${OMDROID_GRAPHICS_PACKAGE:?Set the signed current graphics package path}"
+: "${OMDROID_GRAPHICS_KEY:?Set its public signing-key path}"
+: "${OMDROID_GRAPHICS_FINGERPRINT:?Set its reviewed public-key fingerprint}"
 
 echo "=== Omarchy rootfs packager ($VARIANT) ==="
 
@@ -188,49 +194,56 @@ install_bwrap_shim() {
     # opening the save-image dialog this way. Nothing in this sandbox can use
     # bwrap's isolation, so install the shim that discards the flags and execs
     # the payload, and keep the real binary beside it.
-    if [ -e "$WORK/stage/usr/bin/bwrap" ] && ! grep -q "bwrap shim for proot" "$WORK/stage/usr/bin/bwrap" 2>/dev/null; then
-        mv "$WORK/stage/usr/bin/bwrap" "$WORK/stage/usr/bin/bwrap.real"
-    fi
-    install -Dm755 "$OVERLAY_DIR/etc/phoshdroid/bwrap-shim.sh" "$WORK/stage/usr/bin/bwrap"
+    install -Dm755 "$OVERLAY_DIR/etc/phoshdroid/bwrap-shim.sh" "$WORK/stage/etc/phoshdroid/bwrap-shim.sh"
+    bash "$OVERLAY_DIR/etc/phoshdroid/complete/omdroid-bwrap.sh" "$WORK/stage"
 }
 
-install_uv() {
-    # uv, Astral's Python tool runner, as a single static aarch64 binary. The guest
-    # image ships Python 3.14, and packages that pin an older interpreter (Hermes
-    # Agent wants <3.14) install cleanly through uv, which fetches its own. The
-    # image's pacman database is stale on purpose, so a tool this useful cannot wait
-    # for a repo sync. Pinned by release and digest; the cache makes a rebuild offline.
-    local version=0.13.12
-    local name="uv-aarch64-unknown-linux-gnu"
-    local url="https://github.com/astral-sh/uv/releases/download/${version}/${name}.tar.gz"
-    local sha=33566e9a9736a658745e843cae59e9d749c46b370ec1a96394a1bbae4cfc64bc
-    local cache="$CACHE_DIR/uv-${version}-aarch64.tar.gz"
-    if [ ! -f "$cache" ]; then
-        mkdir -p "$CACHE_DIR"
-        if ! curl -fsSL "$url" -o "$cache.part"; then
-            echo "uv download failed; continuing without it"
-            return 0
+# The signed graphics transaction has already created bin/ and lib/. Merge
+# directory contents, otherwise cp nests bin/bin and leaves helpers missing.
+# APK-synced copies of package-owned binaries must match the signed payload.
+install_native_overlay() {
+    local file tree
+    for file in lib/libaquamarine.so.15 bin/omdroid-text-focus-cursor.so; do
+        if ! cmp -s "$OVERLAY_DIR/etc/phoshdroid/$file" "$WORK/stage/etc/phoshdroid/$file"; then
+            echo "ERROR: native overlay differs from signed graphics package: $file" >&2
+            return 1
         fi
-        if ! echo "$sha  $cache.part" | sha256sum -c - >/dev/null 2>&1; then
-            echo "uv digest mismatch; continuing without it"
-            rm -f "$cache.part"
-            return 0
-        fi
-        mv "$cache.part" "$cache"
-    fi
-    tar -xzf "$cache" -C "$WORK" "$name/uv" || { echo "uv extract failed"; return 0; }
-    install -Dm755 "$WORK/$name/uv" "$WORK/stage/usr/local/bin/uv"
-    rm -rf "$WORK/$name"
-    echo "Installed uv $(basename "$version") at usr/local/bin/uv"
+    done
+    for tree in bin lib; do
+        cp -a "$OVERLAY_DIR/etc/phoshdroid/$tree/." "$WORK/stage/etc/phoshdroid/$tree/"
+    done
 }
 
-# Fresh installs and APK updates must use the exact same pinned desktop. The
-# agent image has no desktop: it never starts the Omarchy shell, and
-# /usr/share/omarchy is in AGENT_EXCLUDE_PATHS, so the payload is not built or
-# installed here.
-if [ "$VARIANT" = "full" ]; then
-    python3 "$SCRIPT_DIR/package-desktop.py" --cache "$CACHE_DIR" --install-to "$WORK/stage"
-fi
+# Package migrations read the pinned desktop scripts even when constructing
+# a headless image. Build them before the transaction; agent pruning below
+# removes the entire desktop payload from the final archive.
+python3 "$SCRIPT_DIR/package-desktop.py" --cache "$CACHE_DIR" --install-to "$WORK/stage"
+
+# Apply the frozen official cohort and the Android graphics package through
+# pacman. This replaces the former raw extraction of unregistered compositor
+# libraries and makes the new image match the audited runtime.
+python3 "$SCRIPT_DIR/upgrade-guest.py" \
+    --root "$WORK/stage" \
+    --cache "${OMDROID_PACKAGE_CACHE:-$CACHE_DIR/locked-guest-packages}" \
+    --graphics-package "$OMDROID_GRAPHICS_PACKAGE" \
+    --graphics-key "$OMDROID_GRAPHICS_KEY" \
+    --graphics-fingerprint "$OMDROID_GRAPHICS_FINGERPRINT" \
+    --manifest-out "$PROJECT_DIR/app/src/main/assets/guest-runtime.properties"
+rm -f "$WORK/stage/etc/phoshdroid/guest-packages.txt"
+
+# Existing installs need the same signed cohort as a complete package update;
+# replacing desktop.bin alone cannot migrate their system libraries.
+python3 "$SCRIPT_DIR/guest-update/bundle.py" \
+    --cache "${OMDROID_PACKAGE_CACHE:-$CACHE_DIR/locked-guest-packages}" \
+    --output "$WORK/guest-update" \
+    --graphics-package "$OMDROID_GRAPHICS_PACKAGE" \
+    --graphics-key "$OMDROID_GRAPHICS_KEY" \
+    --graphics-fingerprint "$OMDROID_GRAPHICS_FINGERPRINT"
+for update_asset in guest-update.bin guest-update.properties; do
+    install -m 644 "$WORK/guest-update/$update_asset" "$PROJECT_DIR/app/src/main/assets/$update_asset.new"
+    mv "$PROJECT_DIR/app/src/main/assets/$update_asset.new" "$PROJECT_DIR/app/src/main/assets/$update_asset"
+done
+
 
 echo "Applying overlay ($VARIANT variant) ..."
 mkdir -p "$WORK/stage/etc/phoshdroid"
@@ -269,8 +282,7 @@ else
     # bwrap cannot sandbox anything under proot, and glycin aborts GTK apps when it
     # fails; replace it with the flag-discarding shim (install_bwrap_shim).
     install_bwrap_shim
-    # A Python tool runner older than the image's interpreter (install_uv).
-    install_uv
+    # uv is supplied by the signed, locked official package transaction.
     # Build tools: the fakeroot shim makepkg calls for packaging (the other client
     # of the broker protocol in omdroid_root.py) and the yay shim that installs
     # yay-bin on first use (docs/omarchy/r6b-yay-report.md).
@@ -283,10 +295,9 @@ else
     cp -a "$OVERLAY_DIR/etc/phoshdroid/hardlinks.txt" "$WORK/stage/etc/phoshdroid/hardlinks.txt"
     # aquamarine with wl_touch (lib/README.md). start.sh puts /etc/phoshdroid/lib first
     # in LD_LIBRARY_PATH; the image copy in /opt/omarchy-android/aquamarine stays as is.
-    cp -a "$OVERLAY_DIR/etc/phoshdroid/lib" "$WORK/stage/etc/phoshdroid/lib"
     # The passive text-focus sensor and its supervisor (docs/omarchy/ime-text-focus.md).
     # start.sh runs the supervisor; the binary is built by rootfs/build-text-focus.sh.
-    cp -a "$OVERLAY_DIR/etc/phoshdroid/bin" "$WORK/stage/etc/phoshdroid/bin"
+    install_native_overlay
     # Apply signed package updates through pacman on the first guest start, using
     # the same payload as an APK update. Keep the package database authoritative.
     cp -a "$OVERLAY_DIR/etc/phoshdroid/packages" "$WORK/stage/etc/phoshdroid/packages"
@@ -299,6 +310,7 @@ else
             cp -a "$OVERLAY_DIR/etc/phoshdroid/$tree" "$WORK/stage/etc/phoshdroid/$tree"
         fi
     done
+    bash "$OVERLAY_DIR/etc/phoshdroid/complete/omdroid-uwsm.sh" "$WORK/stage"
     # Headless TensorFold session tree; see install_ai_overlay above.
     install_ai_overlay
     chmod 755 "$WORK/stage/etc/phoshdroid/start.sh" "$WORK/stage/etc/phoshdroid/session-child.sh" \
@@ -319,6 +331,7 @@ else
     # bar and the launcher find them by bare name. The symlinks are image-time; the
     # scripts they point at are APK-synced into /etc/phoshdroid every start.
     chmod 755 "$WORK/stage/etc/phoshdroid/omamobile/bin"/*
+    python3 "$SCRIPT_DIR/package-desktop.py" --prepare-overlay "$WORK/stage"
     mkdir -p "$WORK/stage/usr/local/bin"
     for helper in omamobile-launch omamobile-home omamobile-browser-setup \
         omamobile-cell-watch omamobile-call-watch; do
@@ -333,51 +346,10 @@ else
     ln -sfn "/etc/phoshdroid/fakeroot" "$WORK/stage/usr/local/bin/fakeroot"
     ln -sfn "/etc/phoshdroid/yay" "$WORK/stage/usr/local/bin/yay"
 
-    # The nested parent compositor. The bundle ships weston 14's patched x11 module
-    # for the Termux host, but this project runs the parent INSIDE the guest, and
-    # stock weston's x11 backend dies against Xlorie ("x11shm: failed to allocate
-    # SHM segment") because Android blocks SysV SHM. cage/wlroots presents through
-    # the same X11 path phoc used, so it is the parent here.
-    echo "Installing guest compositor packages (cage + wlroots + libliftoff)..."
-    GUEST_PKG_CACHE="$CACHE_DIR/guest-packages"
-    mkdir -p "$GUEST_PKG_CACHE"
-    install_guest_package() {
-        local url="$1" sha="$2" file actual
-        file="$GUEST_PKG_CACHE/${url##*/}"
-        if [ ! -f "$file" ]; then
-            curl -L --fail --retry 3 "$url" -o "$file"
-        fi
-        actual="$(sha256sum "$file" | awk '{print $1}')"
-        if [ "$actual" != "$sha" ]; then
-            echo "ERROR: checksum mismatch for $file" >&2
-            echo "  expected $sha" >&2
-            echo "  actual   $actual" >&2
-            exit 1
-        fi
-        tar -xJf "$file" -C "$WORK/stage" usr
-    }
-    # cage 0.3.1-1 and libliftoff 0.5.0-1 are the versions the device bring-up used.
-    install_guest_package \
-        "http://mirror.archlinuxarm.org/aarch64/extra/cage-0.3.1-1-aarch64.pkg.tar.xz" \
-        "7487c2d69503f6b0384181231902b02f0b18469ef61894cd316d8bf167d4e4e0"
-    install_guest_package \
-        "http://mirror.archlinuxarm.org/aarch64/extra/wlroots0.20-0.20.2-1-aarch64.pkg.tar.xz" \
-        "31bf5f2ea29001643fffd3df21930e4254e51f30bc1a1684c476449d4ebdedc3"
-    install_guest_package \
-        "http://mirror.archlinuxarm.org/aarch64/extra/libliftoff-0.5.0-1-aarch64.pkg.tar.xz" \
-        "77c8cf79c256c0b118ee14250ba16b7e322525566daa16a9fcf048153a1214df"
 
-    # These are extracted, not registered with pacman (an unprivileged repack cannot
-    # run pacman -U), so record them for anyone auditing the image later.
-    cat > "$WORK/stage/etc/phoshdroid/guest-packages.txt" <<'EOF'
-Extracted from Arch Linux ARM extra; not registered with the guest pacman db.
-cage 0.3.1-1            http://mirror.archlinuxarm.org/aarch64/extra/cage-0.3.1-1-aarch64.pkg.tar.xz
-wlroots0.20 0.20.2-1    http://mirror.archlinuxarm.org/aarch64/extra/wlroots0.20-0.20.2-1-aarch64.pkg.tar.xz
-libliftoff 0.5.0-1      http://mirror.archlinuxarm.org/aarch64/extra/libliftoff-0.5.0-1-aarch64.pkg.tar.xz
-EOF
 fi
 
-# The pmOS-era overlay pieces (bwrap shim, pmroot, gschema override, Firefox
+# The remaining pmOS-era overlay pieces (pmroot, gschema override, Firefox
 # prefs) are Phosh-specific and are deliberately not installed here.
 
 # Prune what no process in the session reads (docs/omarchy/r10-image-size.md).
@@ -456,6 +428,7 @@ AGENT_EXCLUDE_PATHS=(
     usr/share/licenses/quickshell
     usr/share/pkgconfig/hyprland.pc
     usr/share/applications/org.quickshell.desktop
+    usr/share/libalpm/hooks/quickshell-check.hook
     usr/share/xdg-desktop-portal/hyprland-portals.conf
     usr/share/wayland-sessions
     opt/omarchy-android/hyprland
@@ -466,6 +439,7 @@ AGENT_EXCLUDE_PATHS=(
     home/omarchy/.config/quickshell
     home/omarchy/.local/state/omarchy
     home/omarchy/.local/share/applications
+    etc/skel/.local/share/nvim
     # --- browsers: the agent UI is an Android WebView on the host side ---
     usr/lib/chromium
     usr/bin/chromium
@@ -559,6 +533,7 @@ AGENT_EXCLUDE_PATHS=(
     # package rather than leave a broken tool on PATH.
     usr/bin/vapoursynth
     usr/lib/libvapoursynth*
+    usr/share/fish/vendor_conf.d/vapoursynth.fish
     usr/share/licenses/vapoursynth
     usr/share/mime/packages/vapoursynth.xml
     etc/profile.d/vapoursynth.sh
@@ -583,6 +558,8 @@ AGENT_EXCLUDE_PATHS=(
 )
 
 if [ "$VARIANT" = "agent" ]; then
+    mkdir -p "$WORK/agent-runtime-metadata"
+    cp -a "$WORK/stage/var/lib/pacman/local/"omdroid-graphics-runtime-* "$WORK/agent-runtime-metadata/"
     echo "Stripping the desktop payload (${#AGENT_EXCLUDE_PATHS[@]} entries)..."
     excluded_report="$WORK/agent-exclude-report.txt"
     : > "$excluded_report"
@@ -606,6 +583,14 @@ if [ "$VARIANT" = "agent" ]; then
         rm -rf "${present[@]}"
     done
     shopt -u nullglob
+    # The host checks this signed cohort before touching an existing root.
+    # Keep its descriptor, without the package records for removed programs.
+    mkdir -p "$WORK/stage/var/lib/pacman/local"
+    for runtime_package in "$WORK/agent-runtime-metadata/"*; do
+        package_name="${runtime_package##*/}"
+        mkdir -p "$WORK/stage/var/lib/pacman/local/$package_name"
+        cp "$runtime_package/desc" "$WORK/stage/var/lib/pacman/local/$package_name/desc"
+    done
     echo "Top excluded paths:"
     sort -rn "$excluded_report" | head -20
     echo "Excluded total: $(awk '{sum += $1} END {print sum}' "$excluded_report") KiB"
@@ -632,17 +617,9 @@ mv "$WORK/stage/etc/pacman.conf.new" "$WORK/stage/etc/pacman.conf"
 # Numeric root ownership in every tar header: a plain tar -cf records the
 # user and group name of the builder on each of the ~70,000 members, and the
 # extractor never applies owners anyway (an Android app cannot chown).
-if [ "$IMAGE_CODEC" = "zstd" ]; then
-    echo "Repacking to zstd -$ZSTD_LEVEL (this takes a few minutes)..."
-    mkdir -p "$(dirname "$OUTPUT")"
-    ( cd "$WORK/stage" && tar --owner=0 --group=0 --numeric-owner -cf - . ) | zstd -"$ZSTD_LEVEL" $ZSTD_EXTRA -T8 -q --force -o "$OUTPUT"
-    TAR_CODEC="--zstd"
-else
-    echo "Repacking to gzip (this takes a few minutes)..."
-    mkdir -p "$(dirname "$OUTPUT")"
-    ( cd "$WORK/stage" && tar --owner=0 --group=0 --numeric-owner -cf - . ) | gzip > "$OUTPUT"
-    TAR_CODEC="-z"
-fi
+python3 "$SCRIPT_DIR/package-image.py" --root "$WORK/stage" --output "$OUTPUT" \
+    --codec "$IMAGE_CODEC" --zstd-level "$ZSTD_LEVEL" --zstd-extra="$ZSTD_EXTRA"
+if [ "$IMAGE_CODEC" = "zstd" ]; then TAR_CODEC="--zstd"; else TAR_CODEC="-z"; fi
 
 # The agent image is asserted before the script reports success: a wrong image
 # must fail here, not on the phone.

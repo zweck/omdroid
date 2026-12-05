@@ -31,6 +31,9 @@ data class GuestImageOverlay(val versionCode: Long, val asset: String) {
 
 /** What [ensureChain] did. */
 sealed interface GuestImageChainOutcome {
+    /** An installed tree is not the shipped base. It must use staged migration. */
+    data object RequiresMigration : GuestImageChainOutcome
+
     /**
      * The tree holds the shipped base and every shipped overlay. [extractedSha] is
      * the base's digest when this call did the full extract (null when the tree was
@@ -102,7 +105,8 @@ internal object OverlayChain {
  *
  * | tree state | action |
  * | --- | --- |
- * | no stamp, or a base other than the shipped one | full additive extract (gated on [requiredBytes]), stamp `base=<sha>` and `overlays=`, then every overlay |
+ * | no marker, first extraction allowed | extract (gated on [requiredBytes]), stamp `base=<sha>` and `overlays=`, then every overlay |
+ * | existing marker does not prove the shipped base | require staged migration; never extract over it |
  * | on the shipped base, overlays missing | apply those, ascending |
  * | on the shipped base, all applied | nothing; no asset read when this versionCode wrote the stamp |
  *
@@ -126,6 +130,7 @@ fun GuestImageInstaller.ensureChain(
     onWillApply: (GuestImageOverlay) -> Unit = {},
     onProgress: (percent: Int) -> Unit = {},
     log: (String) -> Unit = {},
+    allowFreshExtraction: Boolean = true,
     applyOverlay: (overlay: GuestImageOverlay, availableBytes: Long) -> OverlayApplier.Outcome = { overlay, available ->
         OverlayApplier(extractor)
             .apply({ openOverlay(overlay) }, targetDir, overlay.versionCode, keepExisting, available, onProgress, log)
@@ -149,6 +154,10 @@ fun GuestImageInstaller.ensureChain(
     when (plan) {
         is OverlayChain.Plan.OnBase -> current = plan.stamp
         OverlayChain.Plan.FullExtract -> {
+            // Even an empty/legacy marker identifies an installed guest. A new
+            // APK or unknown base must never erase its package and user changes.
+            if (java.nio.file.Files.exists(marker.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
+                !allowFreshExtraction) return GuestImageChainOutcome.RequiresMigration
             onWillExtract()
             val available = availableBytes()
             if (available < requiredBytes) {

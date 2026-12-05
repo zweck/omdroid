@@ -1,24 +1,30 @@
 # Pinned desktop updates
 
-An APK update now updates the extracted Omarchy desktop on its next cold start.
-The user installs the APK and opens Omdroid; no uninstall or reset is needed.
+An APK update updates a compatible extracted Omarchy desktop on its next cold
+start. An incompatible package runtime first requires the signed staged guest
+migration, including its Android restart boundary; it is never extracted over.
+No uninstall or factory reset is required.
 
 ## Build
 
-`rootfs/desktop.lock.json` pins Omarchy 4.6.0-rc1 by commit and archive SHA-256.
-The existing v0.1.1 Android base bundle and graphics packages keep their pins.
-The tested Termux bootstrap is reused from the checksum-pinned Omdroid v0.0.25
-APK; its native helper libraries remain tracked in this repository.
+`rootfs/desktop.lock.json` pins Omarchy 4.6.0 by commit and archive SHA-256.
+The v0.1.1 Android base bundle remains pinned, while the full signed package
+transaction selects the current stable ARM cohort and owned Android graphics
+runtime. The Termux prefix and native host runtime have separate locks; see
+[mainline-toolchain.md](mainline-toolchain.md) and
+[the guest migration contract](../../rootfs/guest-update/README.md).
 
 ```bash
-python3 rootfs/fetch-pinned-host.py  # --apk /path/to/cached/omdroid-0.0.25-alpha.apk
+# Set OMDROID_GRAPHICS_PACKAGE, OMDROID_GRAPHICS_KEY and
+# OMDROID_GRAPHICS_FINGERPRINT for the reviewed signed graphics artifact.
 ./rootfs/package-omarchy-rootfs.sh
+./rootfs/package-omarchy-rootfs.sh --variant agent
+./rootfs/build-bootstrap.sh
 ```
 
-`docs/omarchy/tools/build-chain.sh` also fetches/verifies the pinned host runtime,
-including with `--no-repack`, before assembling the APK. `build-bootstrap.sh`
-is for intentionally rebuilding the host runtime, not this pinned desktop update.
-The application version bump remains the responsibility of the release PR.
+`docs/omarchy/tools/build-chain.sh` packages and verifies the desktop image before
+assembling the APK; `--no-repack` reuses generated assets. The application version
+bump remains the responsibility of the release PR.
 
 The packager produces `rootfs.bin`, `desktop.bin` and `desktop.properties`.
 The fresh rootfs and the incremental desktop payload contain the same patched
@@ -71,7 +77,8 @@ Device validation must additionally cover an update from v0.0.25, a second cold
 start, the ready-marker/geometry probe, and opening the Android-backed panels.
 An APK build or passing JVM tests alone does not establish a working desktop.
 See [pinned-desktop-validation.md](pinned-desktop-validation.md) for the recorded
-4.6.0-rc1 results and scope limits.
+4.6.0-rc1 results and scope limits. Current final-release host/build evidence and
+the dependency landing order are in [release-4.6.0-catchup.md](release-4.6.0-catchup.md).
 
 The shell explicitly loads `default/fonts/omarchy/omarchy.ttf` from the pinned
 payload. Its logo is U+E900; falling back to Nerd Font renders a COBOL icon at

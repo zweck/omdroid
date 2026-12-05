@@ -1,50 +1,58 @@
-diff --git c/bin/omarchy w/bin/omarchy
-index f83a78115..1d9e83994 100755
---- c/bin/omarchy
-+++ w/bin/omarchy
+diff --git a/bin/omarchy b/bin/omarchy
+index a01fa79..613a214 100755
+--- a/bin/omarchy
++++ b/bin/omarchy
 @@ -2,7 +2,7 @@
- 
+
  set -o pipefail
- 
+
 -OMARCHY_BIN_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 +OMARCHY_BIN_DIR=$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")
- METADATA_SCAN_LIMIT=80
- 
- COMMAND_KEYS=()
-diff --git c/bin/omarchy-agent w/bin/omarchy-agent
-index 20dfb6150..eda9a112b 100755
---- c/bin/omarchy-agent
-+++ w/bin/omarchy-agent
-@@ -112,7 +112,7 @@ fi
- 
+ OMARCHY_SYSTEM_BIN_DIR="${OMARCHY_SYSTEM_BIN_DIR-/usr/bin}"
+ OMARCHY_PACKAGED_BIN_DIR="${OMARCHY_PACKAGED_BIN_DIR:-/usr/share/omarchy/bin}"
+ OMARCHY_BIN_DIRS=("$OMARCHY_BIN_DIR")
+diff --git a/bin/omarchy-agent b/bin/omarchy-agent
+index 89df722..d80602b 100755
+--- a/bin/omarchy-agent
++++ b/bin/omarchy-agent
+@@ -139,7 +139,7 @@ fi
+
  # OpenClaw's launcher sets OpenClaw up when the package became the seed before
  # this user's OpenClaw moved, so with the package a missing command is its to fix.
--if omarchy-cmd-missing "$agent" && ! { [[ $agent == "openclaw" ]] && omarchy-pkg-present openclaw; }; then
-+if omarchy-cmd-missing "$agent" && ! { [[ $agent == "openclaw" ]] && omarchy-pkg-present openclaw; } && ! [[ ${OMARCHY_PROOT:-0} == 1 && $agent == codex && -x $HOME/.local/bin/codex ]]; then
+-if [[ $check_only != "true" ]] && omarchy-cmd-missing "$agent" && ! { [[ $agent == "openclaw" ]] && omarchy-pkg-present openclaw; }; then
++if [[ $check_only != "true" ]] && omarchy-cmd-missing "$agent" && ! { [[ $agent == "openclaw" ]] && omarchy-pkg-present openclaw; } && ! [[ ${OMARCHY_PROOT:-0} == 1 && $agent == codex && -x $HOME/.local/bin/codex ]]; then
    # An agent you still have a sign-in for can be missing its CLI: removed, or
    # signed in to on another machine and copied over. Launching it installs the
    # CLI first and then opens as asked, in this terminal or a floating one.
-@@ -170,7 +170,11 @@ openclaw)
-   [[ -n ${prompt:-} ]] && command+=(--message "$prompt")
+@@ -217,13 +217,16 @@ openclaw)
    ;;
  codex)
--  command=(codex --approve-for-me)
+   resume_supported=true
+-  if [[ -n $session ]]; then
+-    command=(codex --approve-for-me resume "$session")
+-  elif [[ $continue_last == "true" ]]; then
+-    command=(codex --approve-for-me resume --last)
 +  if [[ ${OMARCHY_PROOT:-0} == 1 ]]; then
 +    command=(/etc/phoshdroid/complete/bin/omdroid-codex)
-+  else
-+    command=(codex --approve-for-me)
+   else
+     command=(codex --approve-for-me)
+   fi
++  if [[ -n $session ]]; then
++    command+=(resume "$session")
++  elif [[ $continue_last == "true" ]]; then
++    command+=(resume --last)
 +  fi
    [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
    ;;
  cursor-agent)
-diff --git c/bin/omarchy-audio-input-set-default w/bin/omarchy-audio-input-set-default
-index 97a8c2c70..34f1010f9 100755
---- c/bin/omarchy-audio-input-set-default
-+++ w/bin/omarchy-audio-input-set-default
+diff --git a/bin/omarchy-audio-input-set-default b/bin/omarchy-audio-input-set-default
+index 97a8c2c..34f1010 100755
+--- a/bin/omarchy-audio-input-set-default
++++ b/bin/omarchy-audio-input-set-default
 @@ -12,6 +12,11 @@ if [[ -z $node_id || -z $source_name ]]; then
    exit 1
  fi
- 
+
 +if [[ ${OMARCHY_PROOT:-0} == 1 ]]; then
 +  # Android microphone capture is not exported into this desktop yet.
 +  exit 0
@@ -52,15 +60,15 @@ index 97a8c2c70..34f1010f9 100755
 +
  wpctl set-default "$node_id" 2>/dev/null || true
  pactl set-default-source "$source_name" 2>/dev/null || true
- 
-diff --git c/bin/omarchy-audio-output-set-default w/bin/omarchy-audio-output-set-default
-index 1d665fc8c..9c836a492 100755
---- c/bin/omarchy-audio-output-set-default
-+++ w/bin/omarchy-audio-output-set-default
+
+diff --git a/bin/omarchy-audio-output-set-default b/bin/omarchy-audio-output-set-default
+index 1d665fc..9c836a4 100755
+--- a/bin/omarchy-audio-output-set-default
++++ b/bin/omarchy-audio-output-set-default
 @@ -12,6 +12,12 @@ if [[ -z $node_id || -z $sink_name ]]; then
    exit 1
  fi
- 
+
 +if [[ ${OMARCHY_PROOT:-0} == 1 ]]; then
 +  export PULSE_SERVER=tcp:127.0.0.1:4715
 +  timeout 2 pactl set-default-sink AAudio_sink 2>/dev/null || true
@@ -69,14 +77,14 @@ index 1d665fc8c..9c836a492 100755
 +
  timeout 2 wpctl set-default "$node_id" 2>/dev/null || true
  timeout 2 pactl set-default-sink "$sink_name" 2>/dev/null || true
- 
-diff --git c/bin/omarchy-audio-output-volume w/bin/omarchy-audio-output-volume
-index 9c4cdf1d4..bc2d9b11e 100755
---- c/bin/omarchy-audio-output-volume
-+++ w/bin/omarchy-audio-output-volume
+
+diff --git a/bin/omarchy-audio-output-volume b/bin/omarchy-audio-output-volume
+index 9c4cdf1..bc2d9b1 100755
+--- a/bin/omarchy-audio-output-volume
++++ b/bin/omarchy-audio-output-volume
 @@ -1,5 +1,9 @@
  #!/bin/bash
- 
+
 +if [[ ${OMARCHY_PROOT:-0} == 1 ]]; then
 +  export PULSE_SERVER=tcp:127.0.0.1:4715
 +fi
@@ -84,10 +92,10 @@ index 9c4cdf1d4..bc2d9b11e 100755
  # omarchy:summary=Adjust output volume and show the Omarchy OSD
  # omarchy:args=<raise|lower|mute-toggle|+N|-N>
  # omarchy:examples=omarchy audio output volume raise | omarchy audio output volume lower | omarchy audio output volume mute-toggle | omarchy audio output volume +1
-diff --git c/bin/omarchy-default-agent w/bin/omarchy-default-agent
-index bb2cadaa0..0128b8178 100755
---- c/bin/omarchy-default-agent
-+++ w/bin/omarchy-default-agent
+diff --git a/bin/omarchy-default-agent b/bin/omarchy-default-agent
+index bb2cada..0128b81 100755
+--- a/bin/omarchy-default-agent
++++ b/bin/omarchy-default-agent
 @@ -82,6 +82,11 @@ if [[ -n ${agent_installer:-} ]]; then
    # minutes-long install inside the menu action instead.
    agent_present() { "$agent_installer" --check; }
@@ -100,28 +108,28 @@ index bb2cadaa0..0128b8178 100755
  elif [[ $agent == "pi" || $agent == "local" ]]; then
    # Pi is one of Omarchy's base packages, and the local model opens in it, so
    # there is nothing to install.
-diff --git c/bin/omarchy-default-editor w/bin/omarchy-default-editor
-index 6e0244332..9739c7f97 100755
---- c/bin/omarchy-default-editor
-+++ w/bin/omarchy-default-editor
+diff --git a/bin/omarchy-default-editor b/bin/omarchy-default-editor
+index b3e2dc4..08a0519 100755
+--- a/bin/omarchy-default-editor
++++ b/bin/omarchy-default-editor
 @@ -11,6 +11,10 @@ if [[ ${1:-} == "--install" ]]; then
  fi
- 
+
  editor_file="$HOME/.local/state/omarchy/defaults/editor"
 +# Preserve the editor selected by existing Android installs.
 +if [[ ${OMARCHY_PROOT:-0} == 1 && ! -f $editor_file && -f $HOME/.config/omarchy/defaults/editor ]]; then
 +  editor_file="$HOME/.config/omarchy/defaults/editor"
 +fi
- 
+
  if (($# == 0)); then
    if [[ -f $editor_file ]]; then
-diff --git c/bin/omarchy-launch-browser w/bin/omarchy-launch-browser
-index 6fe3083bc..03334e8e7 100755
---- c/bin/omarchy-launch-browser
-+++ w/bin/omarchy-launch-browser
-@@ -66,9 +66,13 @@ for argument in "$@"; do
+diff --git a/bin/omarchy-launch-browser b/bin/omarchy-launch-browser
+index e4109fe..66cdb27 100755
+--- a/bin/omarchy-launch-browser
++++ b/bin/omarchy-launch-browser
+@@ -70,9 +70,13 @@ for argument in "$@"; do
  done
- 
+
  if ! omarchy-cmd-browser-handoff "$browser_exec" "${launch_args[@]}"; then
 -  systemd-run --user --quiet --collect --unit="omarchy-browser-$(date +%s%N)" \
 -    --property=StandardOutput=null --property=StandardError=null \
@@ -134,32 +142,51 @@ index 6fe3083bc..03334e8e7 100755
 +      uwsm-app -- "$browser_exec" "${launch_args[@]}"
 +  fi
  fi
- 
+
  url=""
-diff --git c/bin/omarchy-launch-editor w/bin/omarchy-launch-editor
-index f89ed6b9f..15ed602c9 100755
---- c/bin/omarchy-launch-editor
-+++ w/bin/omarchy-launch-editor
-@@ -4,6 +4,10 @@
- # omarchy:args=[--inline] <path>
- 
+diff --git a/bin/omarchy-launch-editor b/bin/omarchy-launch-editor
+index e74aa53..95cf15f 100755
+--- a/bin/omarchy-launch-editor
++++ b/bin/omarchy-launch-editor
+@@ -4,6 +4,12 @@
+ # omarchy:args=[--inline|--terminal] <path>
+
  default_editor="$HOME/.local/state/omarchy/defaults/editor"
 +# Preserve the editor selected by existing Android installs.
 +if [[ ${OMARCHY_PROOT:-0} == 1 && ! -f $default_editor && -f $HOME/.config/omarchy/defaults/editor ]]; then
 +  default_editor="$HOME/.config/omarchy/defaults/editor"
 +fi
- 
- if [[ ${1:-} == "--inline" ]]; then
-   inline=true
-diff --git c/bin/omarchy-launch-files w/bin/omarchy-launch-files
-index 203fd1ad5..0774d0972 100755
---- c/bin/omarchy-launch-files
-+++ w/bin/omarchy-launch-files
++launcher=(setsid uwsm-app --)
++[[ ${OMARCHY_PROOT:-0} == 1 ]] && launcher=(setsid)
+
+ # --inline waits for the editor; --terminal also keeps it in the calling
+ # terminal, so a window editor gives way to vi.
+@@ -40,7 +46,7 @@ plain)
+   if [[ $inline == "true" ]]; then
+     exec "$editor" -- "$@"
+   else
+-    exec setsid uwsm-app -- "$editor" -- "$@"
++    exec "${launcher[@]}" "$editor" -- "$@"
+   fi
+   ;;
+ nvim | vim | vi | nano | micro | hx | helix | fresh)
+@@ -51,6 +57,6 @@ nvim | vim | vi | nano | micro | hx | helix | fresh)
+   fi
+   ;;
+ *)
+-  exec setsid uwsm-app -- "$editor" -- "$@"
++  exec "${launcher[@]}" "$editor" -- "$@"
+   ;;
+ esac
+diff --git a/bin/omarchy-launch-files b/bin/omarchy-launch-files
+index 203fd1a..98f4b35 100755
+--- a/bin/omarchy-launch-files
++++ b/bin/omarchy-launch-files
 @@ -2,4 +2,11 @@
- 
+
  # omarchy:summary=Launch Files
- 
-+# Keep the installed Android guest file manager until Folio is available.
+
++# Keep retained Nautilus dependents usable during a package migration.
 +if [[ ${OMARCHY_PROOT:-0} == 1 ]]; then
 +  manager=folio
 +  command -v "$manager" >/dev/null || manager=nautilus
@@ -167,15 +194,15 @@ index 203fd1ad5..0774d0972 100755
 +fi
 +
  exec setsid uwsm-app -- folio
-diff --git c/bin/omarchy-launch-files-cwd w/bin/omarchy-launch-files-cwd
-index feb09a0cd..33a31f307 100755
---- c/bin/omarchy-launch-files-cwd
-+++ w/bin/omarchy-launch-files-cwd
+diff --git a/bin/omarchy-launch-files-cwd b/bin/omarchy-launch-files-cwd
+index feb09a0..9796add 100755
+--- a/bin/omarchy-launch-files-cwd
++++ b/bin/omarchy-launch-files-cwd
 @@ -2,4 +2,11 @@
- 
+
  # omarchy:summary=Launch Files in the active terminal's current directory
- 
-+# Keep the installed Android guest file manager until Folio is available.
+
++# Keep retained Nautilus dependents usable during a package migration.
 +if [[ ${OMARCHY_PROOT:-0} == 1 ]]; then
 +  manager=folio
 +  command -v "$manager" >/dev/null || manager=nautilus
@@ -183,89 +210,108 @@ index feb09a0cd..33a31f307 100755
 +fi
 +
  exec setsid uwsm-app -- folio "$(omarchy-cmd-terminal-cwd)"
-diff --git c/bin/omarchy-launch-shell w/bin/omarchy-launch-shell
-index 612d25d7a..c84a86246 100755
---- c/bin/omarchy-launch-shell
-+++ w/bin/omarchy-launch-shell
-@@ -22,9 +22,13 @@
+diff --git a/bin/omarchy-launch-shell b/bin/omarchy-launch-shell
+index 57e44fa..5aefc69 100755
+--- a/bin/omarchy-launch-shell
++++ b/bin/omarchy-launch-shell
+@@ -24,13 +24,32 @@
+ # and THP-backed 4 MiB extents hold ~110 MiB of fragmented/idle heap on a
+ # 16 GiB laptop. Constraining arenas, decay, and THP keeps idle RSS tight;
+ # Util.execDetached/execArgv scrub MALLOC_CONF so launched apps don't inherit it.
++# Inherited Android configs can replace default.hypr.autostart. Publish the
++# compositor environment here, before either Quickshell client can activate
++# portals, so those existing launch hooks remain supported.
++if [[ ${OMARCHY_PROOT:-0} == 1 ]]; then
++  dbus-update-activation-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_RUNTIME_DIR
++fi
++
++# Android owns the session and log stream. Apply the same rendering environment
++# to the startup cover and the main shell, retaining upstream's supervision.
++launch_shell() {
++  local tag=$1
++  shift
++  if [[ ${OMARCHY_PROOT:-0} == 1 ]]; then
++    exec env QT_QUICK_BACKEND=software QSG_RENDER_LOOP=basic QT_QPA_PLATFORMTHEME= "$@"
++  else
++    exec systemd-cat -t "$tag" -- "$@"
++  fi
++}
++
  run_shell() {
    local startup_background
    startup_background=$(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null)
-+  local -a launcher=(systemd-cat -t omarchy-shell --)
-+  if [[ ${OMARCHY_PROOT:-0} == 1 ]]; then
-+    launcher=(env QT_QUICK_BACKEND=software QSG_RENDER_LOOP=basic QT_QPA_PLATFORMTHEME=)
-+  fi
    OMARCHY_STARTUP_BACKGROUND="$startup_background" \
+     MALLOC_CONF="${MALLOC_CONF:-narenas:2,tcache_max:4096,background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:0,thp:never}" \
      QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
 -    systemd-cat -t omarchy-shell -- quickshell -n -p "$OMARCHY_PATH/shell" &
-+    "${launcher[@]}" quickshell -n -p "$OMARCHY_PATH/shell" &
++    launch_shell omarchy-shell quickshell -n -p "$OMARCHY_PATH/shell" &
    shell_pid=$!
- 
+
    local status
-diff --git c/bin/omarchy-launch-terminal w/bin/omarchy-launch-terminal
-index 29841d5ac..e01586dd7 100755
---- c/bin/omarchy-launch-terminal
-+++ w/bin/omarchy-launch-terminal
+@@ -96,7 +115,7 @@ rm -f "$setup_cover"
+ if [[ ! -f $session_marker || $(<"$session_marker") != "${OMARCHY_SESSION_ID:-$HYPRLAND_INSTANCE_SIGNATURE}" ]]; then
+   OMARCHY_STARTUP_COVER_IMAGE="$setup_picture" \
+     QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
+-    systemd-cat -t omarchy-startup-cover -- quickshell -n -p "$OMARCHY_PATH/shell/startup-cover.qml" &
++    launch_shell omarchy-startup-cover quickshell -n -p "$OMARCHY_PATH/shell/startup-cover.qml" &
+ fi
+
+ attempts=0
+diff --git a/bin/omarchy-launch-terminal b/bin/omarchy-launch-terminal
+index 5da7046..06cfd0f 100755
+--- a/bin/omarchy-launch-terminal
++++ b/bin/omarchy-launch-terminal
 @@ -3,6 +3,10 @@
  # omarchy:summary=Launch a terminal in the active terminal's current directory
- # omarchy:args=[--pid=<terminal-pid>] [command...]
- 
-+# PRoot has no systemd user session. Keep the upstream argument handling.
-+launcher=(setsid uwsm-app --)
+ # omarchy:args=[--pid=<terminal-pid>] [--dir=<dir>] [command...]
+
++# PRoot has no systemd user session; retain mainline's argument fast paths.
++launcher=(setsid uwsm-app -p OOMPolicy=continue --)
 +[[ ${OMARCHY_PROOT:-0} == 1 ]] && launcher=(setsid)
 +
  pid=""
- if [[ ${1:-} == --pid=* ]]; then
-   pid=${1#--pid=}
-@@ -105,14 +109,14 @@ resolve_plain_terminal() {
- if (($# == 0)) && resolve_plain_terminal; then
-   if [[ -n $TERMINAL_DIR_ARG ]]; then
-     if [[ $TERMINAL_DIR_ARG == *= ]]; then
--      exec setsid uwsm-app -- "$TERMINAL_EXEC" "${TERMINAL_DIR_ARG}${cwd}"
-+      exec "${launcher[@]}" "$TERMINAL_EXEC" "${TERMINAL_DIR_ARG}${cwd}"
-     else
--      exec setsid uwsm-app -- "$TERMINAL_EXEC" "$TERMINAL_DIR_ARG" "$cwd"
-+      exec "${launcher[@]}" "$TERMINAL_EXEC" "$TERMINAL_DIR_ARG" "$cwd"
-     fi
-   else
-     cd "$cwd" || true
--    exec setsid uwsm-app -- "$TERMINAL_EXEC"
-+    exec "${launcher[@]}" "$TERMINAL_EXEC"
-   fi
+ dir_override=""
+ fast_app_id=""
+@@ -184,7 +188,7 @@ if (( can_fast_path )) && resolve_plain_terminal &&
+   # OOMPolicy=continue keeps the terminal, shell, and coding agent alive when
+   # the kernel cgroup OOM killer stops a single runaway child process; systemd
+   # scopes otherwise default to OOMPolicy=stop and SIGTERM the whole scope.
+-  exec setsid uwsm-app -p OOMPolicy=continue -- "$TERMINAL_EXEC" "${term_args[@]}"
++  exec "${launcher[@]}" "$TERMINAL_EXEC" "${term_args[@]}"
  else
--  exec setsid uwsm-app -- xdg-terminal-exec --dir="$cwd" "$@"
-+  exec "${launcher[@]}" xdg-terminal-exec --dir="$cwd" "$@"
+-  exec setsid uwsm-app -p OOMPolicy=continue -- xdg-terminal-exec --dir="$cwd" "${fallback_args[@]}"
++  exec "${launcher[@]}" xdg-terminal-exec --dir="$cwd" "${fallback_args[@]}"
  fi
-diff --git c/bin/omarchy-launch-webapp w/bin/omarchy-launch-webapp
-index 40634a0ef..639365198 100755
---- c/bin/omarchy-launch-webapp
-+++ w/bin/omarchy-launch-webapp
+diff --git a/bin/omarchy-launch-webapp b/bin/omarchy-launch-webapp
+index 40634a0..6393651 100755
+--- a/bin/omarchy-launch-webapp
++++ b/bin/omarchy-launch-webapp
 @@ -3,6 +3,10 @@
  # omarchy:summary=Launch a URL as a web app in the default supported browser
  # omarchy:args=<url>
- 
+
 +# PRoot has no systemd user session. Keep the upstream argument handling.
 +launcher=(setsid uwsm-app --)
 +[[ ${OMARCHY_PROOT:-0} == 1 ]] && launcher=(setsid)
 +
  browser=$(omarchy-cmd-default-browser)
- 
+
  case $browser in
 @@ -41,5 +45,5 @@ if [[ -z $browser_exec ]]; then
  fi
- 
+
  if ! omarchy-cmd-browser-handoff "$browser_exec" --app="$1" "${@:2}"; then
 -  exec setsid uwsm-app -- "$browser_exec" --app="$1" "${@:2}"
 +  exec "${launcher[@]}" "$browser_exec" --app="$1" "${@:2}"
  fi
-diff --git c/bin/omarchy-restart-audio w/bin/omarchy-restart-audio
-index c0ef0286a..74b4b5fd5 100755
---- c/bin/omarchy-restart-audio
-+++ w/bin/omarchy-restart-audio
+diff --git a/bin/omarchy-restart-audio b/bin/omarchy-restart-audio
+index c0ef028..74b4b5f 100755
+--- a/bin/omarchy-restart-audio
++++ b/bin/omarchy-restart-audio
 @@ -3,6 +3,16 @@
  # omarchy:summary=Restart audio services and recover stuck USB audio devices.
  # omarchy:examples=omarchy restart audio | omarchy-restart-audio
- 
+
 +if [[ ${OMARCHY_PROOT:-0} == 1 ]]; then
 +  export PULSE_SERVER=tcp:127.0.0.1:4715
 +  echo "Android audio is managed by the Omarchy PRoot launcher."
@@ -277,12 +323,12 @@ index c0ef0286a..74b4b5fd5 100755
 +fi
 +
  services=(wireplumber.service pipewire.service pipewire-pulse.service)
- 
+
  restart_audio_services() {
-diff --git c/bin/omarchy-shell w/bin/omarchy-shell
-index bbffb3b30..a888a4c35 100755
---- c/bin/omarchy-shell
-+++ w/bin/omarchy-shell
+diff --git a/bin/omarchy-shell b/bin/omarchy-shell
+index 937ad55..be071cc 100755
+--- a/bin/omarchy-shell
++++ b/bin/omarchy-shell
 @@ -111,7 +111,14 @@ fi
  # positionals. qs reports connection failures with a nonzero exit, but IPC-level
  # failures (unknown target/function, bad arguments) go to stdout with exit 0.
@@ -297,15 +343,15 @@ index bbffb3b30..a888a4c35 100755
 +fi
 +output=$(timeout --kill-after=1s "$ipc_timeout" qs ipc "${instance_args[@]}" call -- "$@" 2>/dev/null)
  ipc_status=$?
- 
+
  if (( ipc_status == 124 || ipc_status == 137 )); then
-diff --git c/bin/omarchy-theme-color w/bin/omarchy-theme-color
-index 9548b0ed8..c424eb3dc 100755
---- c/bin/omarchy-theme-color
-+++ w/bin/omarchy-theme-color
+diff --git a/bin/omarchy-theme-color b/bin/omarchy-theme-color
+index 9548b0e..c424eb3 100755
+--- a/bin/omarchy-theme-color
++++ b/bin/omarchy-theme-color
 @@ -305,9 +305,12 @@ fi
  resolve_theme_colors
- 
+
  if [[ $OUTPUT == "all" ]]; then
 +  sorted_keys=$(mktemp)
 +  printf '%s\n' "${!THEME_COLORS[@]}" | LC_ALL=C sort >"$sorted_keys"
@@ -316,15 +362,15 @@ index 9548b0ed8..c424eb3dc 100755
 +  rm "$sorted_keys"
    exit 0
  fi
- 
-diff --git c/bin/omarchy-update w/bin/omarchy-update
-index 69a9d3467..7cdfbfcfe 100755
---- c/bin/omarchy-update
-+++ w/bin/omarchy-update
+
+diff --git a/bin/omarchy-update b/bin/omarchy-update
+index 7b56ff2..179784a 100755
+--- a/bin/omarchy-update
++++ b/bin/omarchy-update
 @@ -6,6 +6,12 @@
  # omarchy:examples=omarchy update | omarchy update -y
  # omarchy:requires-sudo=true
- 
+
 +# Omdroid ships the tested guest desktop and graphics stack together.
 +if [[ ${OMARCHY_PROOT:-0} == 1 ]]; then
 +  echo "Update the Omdroid Android app to update this desktop."
@@ -332,27 +378,27 @@ index 69a9d3467..7cdfbfcfe 100755
 +fi
 +
  set -e
- 
+
  update_stay_awake_stopped=0
-diff --git c/bin/omarchy-version w/bin/omarchy-version
-index 40b10a344..a7e1ae8f1 100755
---- c/bin/omarchy-version
-+++ w/bin/omarchy-version
+diff --git a/bin/omarchy-version b/bin/omarchy-version
+index 40b10a3..a7e1ae8 100755
+--- a/bin/omarchy-version
++++ b/bin/omarchy-version
 @@ -5,6 +5,10 @@
  omarchy_path=${OMARCHY_PATH:-/usr/share/omarchy}
  omarchy_path=${omarchy_path%/}
- 
+
 +if [[ ${OMARCHY_PROOT:-0} == 1 && -f $omarchy_path/omdroid-release.json ]]; then
 +  exec python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$omarchy_path/omdroid-release.json"
 +fi
 +
  if [[ $omarchy_path != "/usr/share/omarchy" ]]; then
    hash=$(git -C "$omarchy_path" rev-parse --short HEAD 2>/dev/null || true)
- 
-diff --git c/default/hypr/autostart.lua w/default/hypr/autostart.lua
-index a1cae62fb..289610742 100644
---- c/default/hypr/autostart.lua
-+++ w/default/hypr/autostart.lua
+
+diff --git a/default/hypr/autostart.lua b/default/hypr/autostart.lua
+index 8251353..0da8687 100644
+--- a/default/hypr/autostart.lua
++++ b/default/hypr/autostart.lua
 @@ -1,4 +1,8 @@
  hl.on("hyprland.start", function()
 +  if os.getenv("OMARCHY_PROOT") == "1" then
@@ -362,21 +408,21 @@ index a1cae62fb..289610742 100644
    -- Slow app launch fix -- set systemd and D-Bus activation vars before
    -- starting session services.
    hl.exec_cmd("dbus-update-activation-environment --systemd --all")
-diff --git c/shell/plugins/bar/widgets/SystemUpdate.qml w/shell/plugins/bar/widgets/SystemUpdate.qml
-index ed88af74a..79331b7ec 100644
---- c/shell/plugins/bar/widgets/SystemUpdate.qml
-+++ w/shell/plugins/bar/widgets/SystemUpdate.qml
-@@ -8,6 +8,8 @@ import qs.Ui
+diff --git a/shell/plugins/bar/widgets/SystemUpdate.qml b/shell/plugins/bar/widgets/SystemUpdate.qml
+index 7027342..2c8171a 100644
+--- a/shell/plugins/bar/widgets/SystemUpdate.qml
++++ b/shell/plugins/bar/widgets/SystemUpdate.qml
+@@ -7,6 +7,8 @@ import qs.Ui
  BarWidget {
    id: root
    moduleName: "omarchy.system-update"
 +  readonly property bool prootMode: Quickshell.env("OMARCHY_PROOT") === "1"
 +                                  && Quickshell.env("OMARCHY_UNLIMITED_PROCS") !== "1"
- 
+
    property bool updateAvailable: false
    // A refresh asked for while a check is running (say, the network coming back
-@@ -60,7 +62,7 @@ BarWidget {
- 
+@@ -59,7 +61,7 @@ BarWidget {
+
    Timer {
      interval: 21600000
 -    running: true
@@ -384,60 +430,28 @@ index ed88af74a..79331b7ec 100644
      repeat: true
      triggeredOnStart: true
      onTriggered: root.refresh()
-diff --git c/shell/plugins/clipboard/Clipboard.qml w/shell/plugins/clipboard/Clipboard.qml
-index 3699a93d2..ca5732274 100644
---- c/shell/plugins/clipboard/Clipboard.qml
-+++ w/shell/plugins/clipboard/Clipboard.qml
-@@ -9,6 +9,8 @@ import "ClipboardHistory.js" as ClipboardHistory
- 
- Item {
-   id: root
-+  readonly property bool prootMode: Quickshell.env("OMARCHY_PROOT") === "1"
-+                                  && Quickshell.env("OMARCHY_UNLIMITED_PROCS") !== "1"
- 
-   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
-   property bool opened: false
-@@ -309,7 +311,9 @@ Item {
-     Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-open", "--history-index", String(row.historyIndex)])
-   }
- 
--  Component.onCompleted: initProc.running = true
-+  // Continuous wl-paste watchers cost several host processes under PRoot.
-+  // Preserve the picker/UI and existing history without starting daemons.
-+  Component.onCompleted: if (!root.prootMode) initProc.running = true
- 
-   ListModel { id: displayModel }
- 
-@@ -389,6 +393,7 @@ Item {
-     interval: 1000
-     repeat: false
-     onTriggered: {
-+      if (root.prootMode) return
-       if (!textWatchProc.running) textWatchProc.running = true
-       if (!imageWatchProc.running) imageWatchProc.running = true
-     }
-diff --git c/shell/plugins/lock/Service.qml w/shell/plugins/lock/Service.qml
-index c18b487af..fbc4345ab 100644
---- c/shell/plugins/lock/Service.qml
-+++ w/shell/plugins/lock/Service.qml
-@@ -14,6 +14,7 @@ Item {
+diff --git a/shell/plugins/lock/Service.qml b/shell/plugins/lock/Service.qml
+index a9fba12..a0c097e 100644
+--- a/shell/plugins/lock/Service.qml
++++ b/shell/plugins/lock/Service.qml
+@@ -15,6 +15,7 @@ Item {
    property string omarchyPath: ""
- 
+
    readonly property string home: Quickshell.env("HOME")
 +  readonly property bool prootMode: Quickshell.env("OMARCHY_PROOT") === "1"
    readonly property string stateHome: home + "/.local/state"
    readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME")
    readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
-@@ -60,7 +61,7 @@ Item {
+@@ -61,7 +62,7 @@ Item {
    property string lastEventAt: ""
    readonly property bool videoBackground: Util.isVideoPath(backgroundPath)
    property bool strandedLock: false
 -  property bool strandedLockResolved: false
 +  property bool strandedLockResolved: prootMode
- 
+
    readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
- 
-@@ -120,6 +121,13 @@ Item {
+   readonly property bool sessionLocked: locked || strandedLock
+@@ -128,6 +129,13 @@ Item {
    // another locker runs. Outputs are often still absent here, so ask until the
    // answer means something.
    function checkStrandedLock() {
@@ -449,11 +463,11 @@ index c18b487af..fbc4345ab 100644
 +      return
 +    }
      if (strandedLockResolved || strandedLockCheckProc.running) return
- 
+
      // A lock this shell took is nobody's orphan.
-@@ -154,6 +162,10 @@ Item {
+@@ -162,6 +170,10 @@ Item {
    }
- 
+
    function refreshFingerprintStatus() {
 +    if (root.prootMode) {
 +      fingerprintConfigured = false
@@ -461,11 +475,11 @@ index c18b487af..fbc4345ab 100644
 +    }
      if (!fingerprintCheckProc.running) fingerprintCheckProc.running = true
    }
- 
-@@ -887,6 +899,12 @@ Item {
+
+@@ -949,6 +961,12 @@ Item {
    onPasswordPamConfiguredChanged: {
      if (!passwordPamConfigured) return
- 
+
 +    if (root.prootMode) {
 +      strandedLock = false
 +      strandedLockResolved = true
@@ -475,16 +489,16 @@ index c18b487af..fbc4345ab 100644
      strandedLock = false
      strandedLockResolved = false
      strandedLockRetryTimer.rearm()
-diff --git c/shell/plugins/panels/audio/Panel.qml w/shell/plugins/panels/audio/Panel.qml
-index 1da0ff0fb..b1db7352b 100644
---- c/shell/plugins/panels/audio/Panel.qml
-+++ w/shell/plugins/panels/audio/Panel.qml
+diff --git a/shell/plugins/panels/audio/Panel.qml b/shell/plugins/panels/audio/Panel.qml
+index f61368c..cffec8c 100644
+--- a/shell/plugins/panels/audio/Panel.qml
++++ b/shell/plugins/panels/audio/Panel.qml
 @@ -8,9 +8,13 @@ import qs.Ui
  import qs.Commons
  import qs.Commons as Commons
  import "Model.js" as Model
 +import "../../../Android" as Android
- 
+
  Panel {
    id: root
 +  readonly property bool prootAudio: Quickshell.env("OMARCHY_PROOT") === "1"
@@ -492,11 +506,11 @@ index 1da0ff0fb..b1db7352b 100644
 +  readonly property bool prootAudioAvailable: android.known("mediaVolume") && android.known("mediaMuted") && android.value("mediaVolumeFixed") === false
    moduleName: "omarchy.audio"
    ipcTarget: "omarchy.audio"
- 
+
 @@ -186,8 +190,8 @@ Panel {
      onFileChanged: volumeSinkResolveTimer.restart()
    }
- 
+
 -  readonly property real outputVolume: volumeSink && volumeSink.audio ? volumeSink.audio.volume : 0
 -  readonly property bool outputMuted: volumeSink && volumeSink.audio ? volumeSink.audio.muted : false
 +  readonly property real outputVolume: prootAudio ? (android.value("mediaVolume") || 0) / 100 : volumeSink && volumeSink.audio ? volumeSink.audio.volume : 0
@@ -514,7 +528,7 @@ index 1da0ff0fb..b1db7352b 100644
 +  readonly property bool hasInput: !prootAudio && (!!(source && source.audio) || (inputViaWpctl && UntypedInput.known))
    readonly property bool anyAudible: (hasOutput && !outputMuted) || (hasInput && !inputMuted)
    readonly property string toggleHint: anyAudible ? Commons.I18n.t("audio.mute") : Commons.I18n.t("audio.unmute")
- 
+
 @@ -465,7 +469,7 @@ Panel {
    function outputIcon(volume) {
      // Match the old Waybar pulseaudio glyph set. The Material Design speaker
@@ -526,7 +540,7 @@ index 1da0ff0fb..b1db7352b 100644
      var v = volume === undefined ? outputVolume : volume
 @@ -487,6 +491,10 @@ Panel {
    }
- 
+
    function setOutputVolume(v) {
 +    if (prootAudio) {
 +      if (prootAudioAvailable) Quickshell.execDetached(["omarchy-proot-audio", "volume", String(Math.round(Math.max(0, Math.min(1, v)) * 100))])
@@ -537,7 +551,7 @@ index 1da0ff0fb..b1db7352b 100644
      volumeSink.audio.volume = volume
 @@ -511,6 +519,10 @@ Panel {
    }
- 
+
    function toggleOutputMute() {
 +    if (prootAudio) {
 +      if (prootAudioAvailable) Quickshell.execDetached(["omarchy-proot-audio", "mute-toggle"])
@@ -545,7 +559,7 @@ index 1da0ff0fb..b1db7352b 100644
 +    }
      if (volumeSink && volumeSink.audio) volumeSink.audio.muted = !volumeSink.audio.muted
    }
- 
+
 @@ -525,6 +537,7 @@ Panel {
    // at once. It reads as on while anything is still audible, which keeps
    // muting a single channel from the row below flipping the master switch.
@@ -557,18 +571,18 @@ index 1da0ff0fb..b1db7352b 100644
 @@ -638,9 +651,9 @@ Panel {
    implicitWidth: button.implicitWidth
    implicitHeight: button.implicitHeight
- 
+
 -  PwObjectTracker { objects: root.candidateSinks }
 -  PwObjectTracker { objects: root.candidateSources }
 -  PwObjectTracker { objects: root.audioStreams }
 +  PwObjectTracker { objects: root.prootAudio ? [] : root.candidateSinks }
 +  PwObjectTracker { objects: root.prootAudio ? [] : root.candidateSources }
 +  PwObjectTracker { objects: root.prootAudio ? [] : root.audioStreams }
- 
+
    PwNodePeakMonitor {
      id: inputPeakMonitor
 @@ -685,7 +698,7 @@ Panel {
- 
+
    Timer {
      interval: 5000
 -    running: root.opened
@@ -582,19 +596,19 @@ index 1da0ff0fb..b1db7352b 100644
                  opacity: root.outputMuted ? 0.5 : 1.0
 -                enabled: !!root.sink
 +                enabled: root.hasOutput
- 
+
                  onMoved: function(v) { root.setOutputVolume(v) }
                  onRightClicked: root.toggleOutputMute()
-diff --git c/shell/plugins/panels/bluetooth/Panel.qml w/shell/plugins/panels/bluetooth/Panel.qml
-index b5b5a7c07..06154ee26 100644
---- c/shell/plugins/panels/bluetooth/Panel.qml
-+++ w/shell/plugins/panels/bluetooth/Panel.qml
-@@ -8,9 +8,12 @@ import qs.Ui
+diff --git a/shell/plugins/panels/bluetooth/Panel.qml b/shell/plugins/panels/bluetooth/Panel.qml
+index c198958..9a2a48f 100644
+--- a/shell/plugins/panels/bluetooth/Panel.qml
++++ b/shell/plugins/panels/bluetooth/Panel.qml
+@@ -7,9 +7,12 @@ import qs.Ui
  import qs.Commons
  import qs.Commons as Commons
  import "Model.js" as Model
 +import "../../../Android" as Android
- 
+
  Panel {
    id: root
 +  Android.AndroidState { id: android }
@@ -602,19 +616,19 @@ index b5b5a7c07..06154ee26 100644
    moduleName: "omarchy.bluetooth"
    ipcTarget: "omarchy.bluetooth"
    // manageIpc: false so this panel can own the single IpcHandler the target
-@@ -22,7 +25,10 @@ Panel {
+@@ -21,7 +24,10 @@ Panel {
    // this map only keeps the panel responsive while BlueZ catches up.
    property var pendingActions: ({})
- 
+
 -  readonly property var adapter: Bluetooth.defaultAdapter
 +  readonly property var adapter: bt.available === false ? null : ({
 +    enabled: bt.radioEnabled === null ? android.value("bluetoothEnabled") === true : bt.radioEnabled,
 +    discovering: bt.scanning
 +  })
- 
+
    // True while this instance owes BlueZ a StopDiscovery: set when it starts
    // discovery (or opens onto a session already running) and cleared once
-@@ -30,8 +36,8 @@ Panel {
+@@ -29,8 +35,8 @@ Panel {
    // Discovering property also reflects sessions other clients hold, which are
    // never this panel's to stop.
    property bool owesDiscoveryStop: false
@@ -624,8 +638,8 @@ index b5b5a7c07..06154ee26 100644
 +  readonly property var pipewireNodes: []
    property var pendingAudioOutputDevice: null
    property int pendingAudioOutputAttempts: 0
- 
-@@ -74,12 +80,8 @@ Panel {
+
+@@ -73,12 +79,8 @@ Panel {
      Commons.I18n.t("bluetooth.phrase7"),
      Commons.I18n.t("bluetooth.phrase8")
    ]
@@ -637,19 +651,19 @@ index b5b5a7c07..06154ee26 100644
 -  }
 +  readonly property bool rotatingPhrases: false
 +  readonly property string heroStatusText: bt.status
- 
+
    // Single cursor model shared by keyboard and mouse. Sections:
    //   "connected"  — currently connected devices; Enter disconnects.
-@@ -102,7 +104,7 @@ Panel {
+@@ -101,7 +103,7 @@ Panel {
    // sits above the device sections so the adapter can be toggled by keyboard
    // even when it is off and no device rows exist.
    readonly property bool headerHasCursor: cursorActive && focusSection === "header"
 -  readonly property string toggleHint: root.adapter && root.adapter.enabled ? Commons.I18n.t("bluetooth.turnOff") : Commons.I18n.t("bluetooth.turnOn")
 +  readonly property string toggleHint: bt.permitted !== true ? "Allow nearby devices access" : root.adapter && root.adapter.enabled ? "Manage Bluetooth in Android" : "Turn Bluetooth on"
- 
+
    readonly property color hoverFill: bar
      ? Style.hoverFillFor(bar.foreground, Commons.Color.accent)
-@@ -121,12 +123,12 @@ Panel {
+@@ -120,12 +122,12 @@ Panel {
    function sectionVisible(section) {
      if (section === "connected") return connectedDevices.length > 0
      if (section === "known") return knownDevices.length > 0
@@ -657,16 +671,16 @@ index b5b5a7c07..06154ee26 100644
 +    if (section === "discovered") return adapter && adapter.enabled && discoveredDevices.length > 0
      return false
    }
- 
+
    readonly property var visibleSections: {
 -    return Model.visibleSections(deviceGroups, adapter && adapter.discovering)
 +    return Model.visibleSections(deviceGroups, adapter && adapter.enabled)
    }
- 
+
    function devicesForSection(section) {
-@@ -217,13 +219,7 @@ Panel {
+@@ -216,13 +218,7 @@ Panel {
    }
- 
+
    function scheduleAudioOutputSwitch(device) {
 -    pendingAudioOutputDevice = {
 -      address: device && device.address ? device.address : "",
@@ -677,11 +691,11 @@ index b5b5a7c07..06154ee26 100644
 -    audioSwitchTimer.restart()
 +    // Android owns output routing; no PipeWire sink change is attempted.
    }
- 
+
    function switchPendingAudioOutput() {
-@@ -269,9 +265,9 @@ Panel {
+@@ -268,9 +264,9 @@ Panel {
    }
- 
+
    function runDeviceAction(device, action, pending) {
 -    if (!device || !device.address) return
 -    setPendingAction(device.address, pending)
@@ -690,11 +704,11 @@ index b5b5a7c07..06154ee26 100644
 +    if (action === "pair") bt.send("pair", device.address)
 +    else bt.send("manage")
    }
- 
+
    function connectDevice(device) {
-@@ -281,18 +277,11 @@ Panel {
+@@ -280,18 +276,11 @@ Panel {
    }
- 
+
    function disconnectDevice(device) {
 -    if (!device || !device.address) return
 -    if (!device.connected) return
@@ -705,18 +719,18 @@ index b5b5a7c07..06154ee26 100644
 -    Quickshell.execDetached(deviceCommand("disconnect", device.address))
 +    if (device) bt.send("manage")
    }
- 
+
    function forgetDevice(device) {
 -    if (!device || !device.address) return
 -    runDeviceAction(device, "forget", "forgetting")
 +    if (device) bt.send("manage")
    }
- 
+
    function syncPendingActions() {
-@@ -504,82 +493,6 @@ Panel {
+@@ -503,82 +492,6 @@ Panel {
    implicitWidth: button.implicitWidth
    implicitHeight: button.implicitHeight
- 
+
 -  // BlueZ rejects StartDiscovery while the adapter is still powering up, and
 -  // discovery can also time out on its own. While the panel is open, keep
 -  // nudging it back on so an enabled adapter is always scanning.
@@ -796,7 +810,7 @@ index b5b5a7c07..06154ee26 100644
    Timer {
      id: pendingTimeout
      interval: 20000
-@@ -637,8 +550,7 @@ Panel {
+@@ -636,8 +549,7 @@ Panel {
    // switch only moves once BlueZ catches up, so a second click inside that window
    // would re-read the old state and undo the first.
    function toggleBluetooth() {
@@ -804,20 +818,20 @@ index b5b5a7c07..06154ee26 100644
 -    Quickshell.execDetached(["omarchy-bluetooth", adapter.enabled ? "off" : "on"])
 +    bt.send(bt.permitted === true ? "power" : "access")
    }
- 
+
    ShellIpc {
-@@ -689,6 +601,7 @@ Panel {
+@@ -688,6 +600,7 @@ Panel {
        onDeleteRequested: if (root.cursorActive) root.deleteSelected()
        onTextKey: function(t) {
          if (t === "b" || t === "B") root.toggleBluetooth()
 +        if (t === "r" || t === "R") bt.scan()
        }
- 
+
        Column {
-@@ -734,12 +647,24 @@ Panel {
+@@ -733,12 +646,24 @@ Panel {
              }
            }
- 
+
 +          PanelActionButton {
 +            id: scanButton
 +            anchors.right: powerSwitch.left
@@ -833,14 +847,14 @@ index b5b5a7c07..06154ee26 100644
            Column {
              id: heroLabels
              anchors.left: heroIcon.right
-             anchors.leftMargin: Style.space(14)
+             anchors.leftMargin: Style.heroTitleInset(heroIcon.width)
              anchors.right: parent.right
 -            anchors.rightMargin: powerSwitch.visible ? powerSwitch.width + Style.space(12) : 0
 +            anchors.rightMargin: powerSwitch.width + scanButton.width + Style.space(24)
              anchors.verticalCenter: parent.verticalCenter
              spacing: Style.space(2)
- 
-@@ -874,9 +799,7 @@ Panel {
+
+@@ -876,9 +801,7 @@ Panel {
          Text {
            textFormat: Text.PlainText
            visible: root.connectedDevices.length === 0 && root.scrollRows.length === 0
@@ -851,7 +865,7 @@ index b5b5a7c07..06154ee26 100644
            color: Qt.darker(root.bar.foreground, 1.5)
            font.family: root.bar.fontFamily
            font.pixelSize: Style.font.bodySmall
-@@ -901,9 +824,8 @@ Panel {
+@@ -903,9 +826,8 @@ Panel {
      readonly property string action: root.pendingAction(dev ? dev.address : "")
      readonly property string actionTooltip: {
        if (!dev) return ""
@@ -861,9 +875,9 @@ index b5b5a7c07..06154ee26 100644
 +      if (isDiscovered) return "Pair"
 +      return "Manage in Android"
      }
- 
+
      readonly property bool rowSelected: root.cursorActive && root.focusSection === sectionName && root.selectedIndex === rowIndex
-@@ -922,9 +844,10 @@ Panel {
+@@ -924,9 +846,10 @@ Panel {
        if (action === "disconnecting" || devState === 2) return Commons.I18n.t("bluetooth.disconnecting")
        if (isConnected) {
          if (dev.batteryAvailable) return Commons.I18n.formatNumber(Math.round(dev.battery * 100)) + "%"
@@ -876,7 +890,7 @@ index b5b5a7c07..06154ee26 100644
        if (isDiscovered) return ""
        return ""
      }
-@@ -1025,8 +948,8 @@ Panel {
+@@ -1027,8 +950,8 @@ Panel {
          anchors.right: parent.right
          anchors.verticalCenter: parent.verticalCenter
          visible: row.showForgetButton
@@ -887,12 +901,12 @@ index b5b5a7c07..06154ee26 100644
          foreground: root.bar.foreground
          hoverColor: root.bar.foreground
          fontFamily: root.bar.fontFamily
-diff --git c/shell/plugins/panels/monitor/Panel.qml w/shell/plugins/panels/monitor/Panel.qml
-index c38ad72cc..ba887d27c 100644
---- c/shell/plugins/panels/monitor/Panel.qml
-+++ w/shell/plugins/panels/monitor/Panel.qml
+diff --git a/shell/plugins/panels/monitor/Panel.qml b/shell/plugins/panels/monitor/Panel.qml
+index 16787a4..4f04277 100644
+--- a/shell/plugins/panels/monitor/Panel.qml
++++ b/shell/plugins/panels/monitor/Panel.qml
 @@ -9,6 +9,7 @@ import "Model.js" as Model
- 
+
  Panel {
    id: root
 +  readonly property bool prootMode: Quickshell.env("OMARCHY_PROOT") === "1"
@@ -919,17 +933,17 @@ index c38ad72cc..ba887d27c 100644
          refreshRate: Number(display.refreshRate) || 0,
          specs: Model.displaySpecs(display, Commons.I18n.formatNumber)
        })
-diff --git c/shell/plugins/panels/network/Panel.qml w/shell/plugins/panels/network/Panel.qml
-index 08656167f..035530c92 100644
---- c/shell/plugins/panels/network/Panel.qml
-+++ w/shell/plugins/panels/network/Panel.qml
+diff --git a/shell/plugins/panels/network/Panel.qml b/shell/plugins/panels/network/Panel.qml
+index c1b48fe..8d5215f 100644
+--- a/shell/plugins/panels/network/Panel.qml
++++ b/shell/plugins/panels/network/Panel.qml
 @@ -8,9 +8,94 @@ import qs.Ui
  import qs.Commons
  import qs.Commons as Commons
  import "Model.js" as Model
 +import "../../../Android" as Android
 +import "../../../Android/AndroidModel.js" as AndroidModel
- 
+
  Panel {
    id: root
 +
@@ -1064,7 +1078,7 @@ index 08656167f..035530c92 100644
    // header line, then the pills. Same shape as wifiActionFocused.
 @@ -228,6 +315,7 @@ Panel {
    }
- 
+
    function toggleNetwork() {
 +    if (root.prootMode) { root.close(); android.open("wifi"); return }
      if (!networkManagerAvailable) return
@@ -1072,7 +1086,7 @@ index 08656167f..035530c92 100644
    }
 @@ -250,6 +338,7 @@ Panel {
    }
- 
+
    function activateHeader() {
 +    if (canRequestWifiName && headerIndex === nameHeaderIndex) { android.open("wifi-name"); return }
      if (headerIndex === qrHeaderIndex) summonWifiQr()
@@ -1080,21 +1094,21 @@ index 08656167f..035530c92 100644
      else if (headerIndex === toggleHeaderIndex) toggleNetwork()
 @@ -327,6 +416,7 @@ Panel {
    property var scannerDevice: null
- 
+
    function setScannerEnabled(enabled) {
 +    if (root.prootMode) return
      var nextDevice = opened ? wifiDevice : null
- 
+
      if (scannerDevice && scannerDevice !== nextDevice)
-@@ -429,6 +519,7 @@ Panel {
+@@ -447,6 +537,7 @@ Panel {
    }
- 
+
    function canForgetNetwork(net) {
 +    if (root.prootMode) return false
      return Model.canForgetNetwork(net)
    }
- 
-@@ -468,6 +559,9 @@ Panel {
+
+@@ -486,6 +577,9 @@ Panel {
    // when both are up, matching the default-route device.
    readonly property var wiredDevice: findDevice(DeviceType.Wired)
    readonly property string kind: {
@@ -1104,7 +1118,7 @@ index 08656167f..035530c92 100644
      if (wiredDevice && wiredDevice.connected) return "ethernet"
      if (connectedWifiNetwork) return "wifi"
      // NetworkManager can leave the active profile out of the device's
-@@ -479,13 +573,13 @@ Panel {
+@@ -497,13 +591,13 @@ Panel {
      if (wifiDevice && wifiDevice.connected) return "wifi"
      return "disconnected"
    }
@@ -1120,7 +1134,7 @@ index 08656167f..035530c92 100644
      && !(connectedWifiNetwork && connectedWifiNetwork.signalStrength > 0)
    // Bumped whenever the cached reading stops describing the current link, so
    // an nmcli read still in flight from before cannot write a stale strength.
-@@ -612,6 +706,13 @@ Panel {
+@@ -630,6 +724,13 @@ Panel {
    function refresh(scanWifi) {
      checkConnectivity()
      if (scanWifi === undefined) scanWifi = false
@@ -1134,16 +1148,16 @@ index 08656167f..035530c92 100644
      if (!detailsProc.running) detailsProc.running = true
      if (!dnsProc.running) {
        dnsProc.command = ["bash", "-c", root.dnsCommand("") + "; omarchy-region"]
-@@ -644,6 +745,7 @@ Panel {
+@@ -662,6 +763,7 @@ Panel {
    }
- 
+
    function headerDetail() {
 +    if (root.prootMode) return Model.formatHeaderFreq(info.freq, Commons.I18n.formatNumber)
      return Model.headerDetail(info, Commons.I18n.formatNumber)
    }
- 
-@@ -736,8 +838,8 @@ Panel {
- 
+
+@@ -754,8 +856,8 @@ Panel {
+
    function syncWifiNetworks() {
      rebuildWifiRows()
 -    wifiStationAvailable = !!wifiDevice
@@ -1151,17 +1165,17 @@ index 08656167f..035530c92 100644
 +    wifiStationAvailable = root.prootMode ? android.value("wifiEnabled") === true : !!wifiDevice
 +    scanning = root.prootMode ? androidNetworks.snapshot.scanning === true : false
    }
- 
+
    function rebuildWifiRows() {
-@@ -792,6 +894,7 @@ Panel {
+@@ -810,6 +912,7 @@ Panel {
    // reconnect is the thing you want to watch, and the details rows above
    // report it as it happens.
    function setBand(band) {
 +    if (root.prootMode) return
      if (!band || actionProc.running) return
- 
+
      root.pendingBand = band
-@@ -807,7 +910,7 @@ Panel {
+@@ -825,7 +928,7 @@ Panel {
      controller.hide()
      cancelPasswordPrompt()
      var connection = ""
@@ -1170,46 +1184,46 @@ index 08656167f..035530c92 100644
      else if (info.type === "ethernet") connection = Commons.I18n.t("network.ethernet")
      bar.shell.summon("omarchy.speedtest", connection ? JSON.stringify({ connection: connection }) : "{}")
    }
-@@ -819,6 +922,7 @@ Panel {
+@@ -837,6 +940,7 @@ Panel {
    }
- 
+
    function setDns(provider) {
 +    if (root.prootMode) return
      if (!root.bar || !provider || actionProc.running) return
- 
+
      if (provider === "Custom") {
-@@ -840,6 +944,7 @@ Panel {
+@@ -858,6 +962,7 @@ Panel {
    }
- 
+
    function openPasswordPrompt(ssid) {
 +    if (root.prootMode && networkForSsid(ssid) && networkForSsid(ssid).androidSecurity === "unsupported") { root.close(); android.open("wifi"); return }
      if (passwordSsid !== ssid) {
        passwordText = ""
        identityText = ""
-@@ -958,12 +1063,14 @@ Panel {
+@@ -976,12 +1081,14 @@ Panel {
    }
- 
+
    function connectDirectly(ssid) {
 +    if (root.prootMode) { androidJoin(ssid, ""); return }
      runNetworkAction("connect", networkForSsid(ssid), function(network) {
        runWifiCli(network.name || ssid, wifiConnectCommand(network.name || ssid))
      })
    }
- 
+
    function connectWithPassphrase(ssid, passphrase) {
 +    if (root.prootMode) { androidJoin(ssid, passphrase); return }
      runNetworkAction("connect", networkForSsid(ssid), function(network) {
        runWifiCli(network.name || ssid, wifiConnectCommand(network.name || ssid, ["--password-stdin"]), passphrase)
      })
-@@ -1047,6 +1154,7 @@ Panel {
+@@ -1065,6 +1172,7 @@ Panel {
    }
- 
+
    function disconnect(network) {
 +    if (root.prootMode) { root.close(); android.open("wifi"); return }
      runNetworkAction("disconnect", network || connectedWifiNetwork, function(net) {
        var cmd = wifiDevice && wifiDevice.name
          ? ["omarchy-network-wifi", "disconnect", "--", wifiDevice.name]
-@@ -1146,7 +1254,7 @@ Panel {
+@@ -1164,7 +1272,7 @@ Panel {
      id: bandPoll
      interval: 4000
      repeat: true
@@ -1218,7 +1232,7 @@ index 08656167f..035530c92 100644
      onTriggered: {
        if (bandProc.running) return
        bandProc.command = ["omarchy-network-band"]
-@@ -1182,7 +1290,7 @@ Panel {
+@@ -1200,7 +1308,7 @@ Panel {
      id: detailsPoll
      interval: 1500
      repeat: true
@@ -1226,18 +1240,18 @@ index 08656167f..035530c92 100644
 +    running: root.opened && !root.prootMode
      onTriggered: if (!detailsProc.running) detailsProc.running = true
    }
- 
-@@ -1297,7 +1405,8 @@ Panel {
-     bar: root.bar
+
+@@ -1316,7 +1424,8 @@ Panel {
      open: root.opened
+     onVisibleChanged: if (!visible && !root.opened) root.releaseScanner()
      focusTarget: panel.loadedContent
 -    contentWidth: panel.fittedContentWidth(Style.space(380))
 +    contentWidth: panel.fittedContentWidth(root.prootMode
 +      ? Math.max(Style.space(380), root.androidDetailWidth) : Style.space(380))
      contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
- 
+
      // Catches all unhandled keys for keyboard navigation. AfterItem priority
-@@ -1426,7 +1535,8 @@ Panel {
+@@ -1445,7 +1554,8 @@ Panel {
            color: root.restricted ? root.bar.urgent : root.bar.foreground
            font.family: root.bar.fontFamily
            font.pixelSize: Style.font.display
@@ -1247,10 +1261,10 @@ index 08656167f..035530c92 100644
            anchors.left: parent.left
            anchors.verticalCenter: parent.verticalCenter
          }
-@@ -1469,10 +1579,28 @@ Panel {
+@@ -1488,10 +1598,28 @@ Panel {
              onClicked: root.summonSpeedTest()
            }
- 
+
 +
 +          Button {
 +            visible: root.canRequestWifiName
@@ -1277,15 +1291,15 @@ index 08656167f..035530c92 100644
              hasCursor: root.toggleHeaderHasCursor
              foreground: root.bar.foreground
              Layout.alignment: Qt.AlignVCenter
-@@ -1504,6 +1632,7 @@ Panel {
+@@ -1523,6 +1651,7 @@ Panel {
              width: parent.width
- 
+
              readonly property string title: {
 +              if (root.prootMode) return root.info.networkName || qsTr("Wi-Fi")
                if (root.switchingNetwork) return root.actionSsid || Commons.I18n.t("network.hidden")
                // The HTTP restriction does not undo association. Show the live
                // SSID even before route/details polling has returned anything.
-@@ -1527,6 +1656,12 @@ Panel {
+@@ -1546,6 +1675,12 @@ Panel {
              textFormat: Text.PlainText
              width: parent.width
              text: {
@@ -1298,7 +1312,7 @@ index 08656167f..035530c92 100644
                // The sign-in button right below already says what a portal needs.
                if (root.switchingNetwork) return Commons.I18n.t("network.connecting").toUpperCase()
                if (root.hasCaptivePortal) return ""
-@@ -1578,7 +1713,7 @@ Panel {
+@@ -1597,7 +1732,7 @@ Panel {
          // Held while connected but before the details poll has answered
          // (just opened, or a switch that has just landed) as well as through
          // a switch, so the grid never drops out for a beat and comes back.
@@ -1306,11 +1320,11 @@ index 08656167f..035530c92 100644
 +        visible: root.prootMode ? root.kind === "wifi" : !!root.info.iface || root.kind !== "disconnected" || root.switchingNetwork
          width: parent.width
          spacing: Style.spacing.labelGap
- 
-@@ -1588,39 +1723,87 @@ Panel {
+
+@@ -1607,39 +1742,87 @@ Panel {
            columnSpacing: Style.space(20)
            rowSpacing: Style.spacing.labelGap
- 
+
 +          InfoLabel {
 +            visible: root.prootMode && root.info.rssi !== undefined
 +            text: qsTr("Signal")
@@ -1377,7 +1391,7 @@ index 08656167f..035530c92 100644
              text: root.formatPacketLoss(root.internetPingPacketLoss)
              color: root.hasInternetPing && root.internetPingPacketLoss > 0 ? root.bar.urgent : root.bar.foreground
            }
- 
+
 -          InfoLabel { text: Commons.I18n.t("network.receiving") }
 -          DetailValue { text: root.hasTransferStats ? root.formatRate(root.downloadRate) : "--" }
 -          InfoLabel { text: Commons.I18n.t("network.sending") }
@@ -1386,7 +1400,7 @@ index 08656167f..035530c92 100644
 +          DetailValue { Layout.row: 1; Layout.column: 1; text: root.hasTransferStats ? root.formatRate(root.downloadRate) : "--" }
 +          InfoLabel { Layout.row: 1; Layout.column: 2; text: Commons.I18n.t("network.sending") }
 +          DetailValue { Layout.row: 1; Layout.column: 3; text: root.hasTransferStats ? root.formatRate(root.uploadRate) : "--" }
- 
+
 -          InfoLabel { text: Commons.I18n.t("network.downloaded") }
 -          DetailValue { text: root.hasTransferStats ? root.formatBytes(parseFloat(root.info.rx_bytes || "0")) : "--" }
 -          InfoLabel { text: Commons.I18n.t("network.uploaded") }
@@ -1395,7 +1409,7 @@ index 08656167f..035530c92 100644
 +          DetailValue { Layout.row: 2; Layout.column: 1; text: root.hasTransferStats ? root.formatBytes(parseFloat(root.info.rx_bytes || "0")) : "--" }
 +          InfoLabel { Layout.row: 2; Layout.column: 2; text: root.prootMode ? qsTr("App uploaded") : Commons.I18n.t("network.uploaded") }
 +          DetailValue { Layout.row: 2; Layout.column: 3; text: root.hasTransferStats ? root.formatBytes(parseFloat(root.info.tx_bytes || "0")) : "--" }
- 
+
 -          InfoLabel { text: Commons.I18n.t("network.ipAddress") }
 -          DetailValue {
 +          InfoLabel { Layout.row: 3; Layout.column: 0; visible: !root.prootMode; text: Commons.I18n.t("network.ipAddress") }
@@ -1411,29 +1425,29 @@ index 08656167f..035530c92 100644
              text: root.info.gateway || "--"
              copyable: !!root.info.gateway
              tooltipText: Commons.I18n.t("network.copyGateway")
-@@ -1761,10 +1944,12 @@ Panel {
- 
+@@ -1780,10 +1963,12 @@ Panel {
+
        // DNS provider selection.
        PanelSeparator {
 +        visible: !root.prootMode
          foreground: root.bar.foreground
        }
- 
+
        Column {
 +        visible: !root.prootMode
          width: parent.width
          spacing: Style.space(10)
- 
-@@ -1977,7 +2162,7 @@ Panel {
+
+@@ -2000,7 +2185,7 @@ Panel {
      }
- 
+
      Connections {
 -      target: row.net ? root.networkForSsid(row.net.ssid) : null
 +      target: !root.prootMode && row.net ? root.networkForSsid(row.net.ssid) : null
        function onConnectionFailed(reason) {
          // Background auto-connect retries fire this too; only reprompt for
          // the connect started from this panel. Checked before
-@@ -1991,12 +2176,13 @@ Panel {
+@@ -2014,12 +2199,13 @@ Panel {
      readonly property string statusText: {
        if (!net) return ""
        if (isPasswordOpen) return ""
@@ -1447,11 +1461,11 @@ index 08656167f..035530c92 100644
 +      if (root.prootMode && net.ssid === androidNetworks.lastSsid && (androidNetworks.result === "saved" || androidNetworks.result === "exists")) return qsTr("Saved in Android")
        return ""
      }
- 
-diff --git c/shell/plugins/panels/speedtest/Panel.qml w/shell/plugins/panels/speedtest/Panel.qml
-index 91dd9b435..7c42f7f30 100644
---- c/shell/plugins/panels/speedtest/Panel.qml
-+++ w/shell/plugins/panels/speedtest/Panel.qml
+
+diff --git a/shell/plugins/panels/speedtest/Panel.qml b/shell/plugins/panels/speedtest/Panel.qml
+index 91dd9b4..7c42f7f 100644
+--- a/shell/plugins/panels/speedtest/Panel.qml
++++ b/shell/plugins/panels/speedtest/Panel.qml
 @@ -99,7 +99,7 @@ Item {
      expectedStop = false
      phase = nextPhase
@@ -1461,44 +1475,14 @@ index 91dd9b435..7c42f7f30 100644
      speedTestProc.running = true
      phaseTimer.restart()
    }
-diff --git c/shell/plugins/panels/weather/Panel.qml w/shell/plugins/panels/weather/Panel.qml
-index f17ce8d93..461b9e1bf 100644
---- c/shell/plugins/panels/weather/Panel.qml
-+++ w/shell/plugins/panels/weather/Panel.qml
-@@ -9,6 +9,8 @@ import "Model.js" as Model
- 
- Panel {
-   id: root
-+  readonly property bool prootMode: Quickshell.env("OMARCHY_PROOT") === "1"
-+                                  && Quickshell.env("OMARCHY_UNLIMITED_PROCS") !== "1"
-   moduleName: "omarchy.weather"
-   ipcTarget: "omarchy.weather"
-   manageIpc: false
-@@ -156,6 +158,7 @@ Panel {
-   }
- 
-   function refresh() {
-+    if (root.prootMode) return
-     // Each full refresh cycle gets a fresh retry budget, so an earlier
-     // exhausted round (e.g. waking with the network still down) doesn't
-     // starve retries for the rest of the session.
-@@ -511,7 +514,7 @@ Panel {
-   Timer {
-     id: refreshTimer
-     interval: root.refreshMinutes * 60 * 1000
--    running: true
-+    running: !root.prootMode
-     repeat: true
-     triggeredOnStart: true
-     onTriggered: {
-diff --git c/shell/services/PluginRegistry.qml w/shell/services/PluginRegistry.qml
-index dfac10b87..01d8df5c2 100644
---- c/shell/services/PluginRegistry.qml
-+++ w/shell/services/PluginRegistry.qml
+diff --git a/shell/services/PluginRegistry.qml b/shell/services/PluginRegistry.qml
+index dfac10b..01d8df5 100644
+--- a/shell/services/PluginRegistry.qml
++++ b/shell/services/PluginRegistry.qml
 @@ -680,6 +680,15 @@ QtObject {
      scanFinished()
    }
- 
+
 +  property FileView prootIndex: FileView {
 +    path: Quickshell.env("OMARCHY_PROOT") === "1"
 +      ? Quickshell.env("XDG_RUNTIME_DIR") + "/omarchy-plugin-scan.txt" : ""
@@ -1513,7 +1497,7 @@ index dfac10b87..01d8df5c2 100644
        var output = scanStdout.text || ""
 @@ -764,6 +773,10 @@ QtObject {
    }
- 
+
    function rescan() {
 +    if (Quickshell.env("OMARCHY_PROOT") === "1") {
 +      prootIndex.reload()
@@ -1524,20 +1508,20 @@ index dfac10b87..01d8df5c2 100644
        return
 @@ -809,6 +822,7 @@ QtObject {
    }
- 
+
    function ensureUserDir() {
 +    if (Quickshell.env("OMARCHY_PROOT") === "1") return
      initProcess.command = ["mkdir", "-p", registry.pluginsDir]
      initProcess.running = true
    }
-diff --git c/shell/shell.qml w/shell/shell.qml
-index da48c8929..368c0866b 100644
---- c/shell/shell.qml
-+++ w/shell/shell.qml
+diff --git a/shell/shell.qml b/shell/shell.qml
+index ea7fe70..2451836 100644
+--- a/shell/shell.qml
++++ b/shell/shell.qml
 @@ -15,6 +15,24 @@ import "services/AuthServiceStore.js" as AuthServiceStore
  ShellRoot {
    id: shell
- 
+
 +  // The Android base can have an older omarchy font in fontconfig. Load the
 +  // font from this pinned desktop so private-use logo/notification glyphs
 +  // cannot fall back to unrelated Nerd Font devicons.
@@ -1559,7 +1543,7 @@ index da48c8929..368c0866b 100644
    // Shared service instances. Plugins receive these via property injection
    // rather than re-importing them as singletons — relative-path imports do
    // not share singleton state, which silently leaves consumers with their
-@@ -175,8 +193,8 @@ ShellRoot {
+@@ -178,8 +196,8 @@ ShellRoot {
      pluginRegistry.shellConfigProvider = function() { return shell.shellConfig }
      pluginRegistry.shellConfigMutator = function(mutate) { shell.mutateShellConfig(mutate) }
      // PluginRegistry.ensureUserDir() runs in its own Component.onCompleted and

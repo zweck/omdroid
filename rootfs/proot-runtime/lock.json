@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "version": "5.1.107.102-omdroid.1",
+  "upstream_version": "5.1.107.102",
+  "commit": "52d65a4dc140ca554d241a1438ddd4f6b00c9813",
+  "url": "https://codeload.github.com/termux/proot/tar.gz/52d65a4dc140ca554d241a1438ddd4f6b00c9813",
+  "sha256": "895867fce973f050e51f09b949f8a995ce62f4a28be119c791ff0fef3b2cf2b0",
+  "source_date_epoch": 1793535288,
+  "ndk_version": "27.2.12479018",
+  "target": "aarch64-linux-android24",
+  "dependencies": [
+    "libtalloc",
+    "libandroid-shmem"
+  ],
+  "patches": [
+    {
+      "file": "patches/0001-proc-root-path.patch",
+      "sha256": "ab906b76439011963dcc23c519addb791fe51c1c896f7e48f917e6b61b1ff1f9"
+    },
+    {
+      "file": "patches/0002-chroot-guest-path.patch",
+      "sha256": "9a07b23d6c90b0748847766ffebe2d0bb8ecaf136899567b9a797af3c9be7004"
+    },
+    {
+      "file": "patches/0003-ashmem-string-declarations.patch",
+      "sha256": "7508ab6e850dc1c1e687421085e69a24e770b4caabd050cf52da667b95c73178"
+    }
+  ]
+}

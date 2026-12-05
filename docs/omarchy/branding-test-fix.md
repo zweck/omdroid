@@ -15,7 +15,7 @@ prompt's own source span, exactly as `docs/omarchy/tools/ai-mode-test.sh` check 
 ```diff
 @@ -65,6 +65,15 @@ class TensorFoldBrandingTest {
      private fun hex(argb: Int): String = String.format(Locale.US, "#%06X", argb and 0xFFFFFF)
- 
+
 +    /** Everything except the system prompt's own source span: the prompt may name an endpoint for the
 +     *  agent to curl, the served page must load nothing remote. */
 +    private fun withoutSystemPrompt(source: String): String {

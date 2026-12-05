@@ -1,46 +1,15 @@
---- a/shell/shell.qml
-+++ b/shell/shell.qml
-@@ -1523,6 +1523,16 @@
- 
-   property var pluginWidgetComponents: ({})
- 
-+  // The built-in bar only instantiates configured slots. Keep the catalogue
-+  // metadata available without importing unused widget/panel implementations.
-+  // Custom bars may instantiate any catalogue component directly.
-+  readonly property bool lazyUnplacedWidgets: Quickshell.env("OMARCHY_PROOT") === "1"
-+    && shell.selectedBarId === shell.defaultBarId
-+  onLazyUnplacedWidgetsChanged: {
-+    if (!lazyUnplacedWidgets && !shell.pluginReloading)
-+      Qt.callLater(shell.syncPluginWidgets)
-+  }
-+
-   function syncPluginWidgets() {
-     var plugins = shell.pluginRegistry.installedPlugins
-     var seen = ({})
-@@ -1557,17 +1567,24 @@
+diff --git i/shell/shell.qml w/shell/shell.qml
+index 2451836..366fb2d 100644
+--- i/shell/shell.qml
++++ w/shell/shell.qml
+@@ -1583,7 +1583,9 @@ ShellRoot {
          firstParty: !!manifest.__isFirstParty
        }
  
-+      if (shell.lazyUnplacedWidgets && !shell.pluginRegistry.inBar(registryKey)
-+          && (!existing || existing.deferred)) {
-+        shell.barWidgetRegistry.register(registryKey, null, meta)
-+        shell.setPluginWidgetComponent(registryKey, { url: url, component: null, deferred: true })
-+        continue
-+      }
-+
-       // A load already in flight for this URL registers itself when it
-       // finishes. Starting a second one produces a second Component for the
-       // same widget, and swapping a slot's component rebuilds its item —
-       // briefly running two of the widget, each registering its IPC handler.
--      if (existing && existing.url === url && !existing.component) continue
-+      if (existing && existing.url === url && !existing.component && !existing.deferred) continue
- 
-       // If the component URL is unchanged, just refresh the metadata in
-       // place. We can't skip this even when the URL matches: manifests can
-       // change schema, defaults, or sourceDir between rescans, and the
-       // settings panel reads metadata from the registry.
--      if (existing && existing.url === url && shell.barWidgetRegistry.has(registryKey)) {
-+      if (existing && existing.url === url && existing.component && shell.barWidgetRegistry.has(registryKey)) {
-         shell.barWidgetRegistry.register(registryKey, existing.component, meta)
-         continue
-       }
+-      var placed = shell.pluginRegistry.findEntryLocation(placement, pluginId).kind === "bar"
++      // Built-in bars use configured slots; a custom bar may instantiate any
++      // registered component directly. Preserve metadata for unplaced widgets.
++      var placed = shell.selectedBarId !== shell.defaultBarId || shell.pluginRegistry.findEntryLocation(placement, pluginId).kind === "bar"
+       if (!placed) {
+         // Keep metadata in the registry so the bar editor and plugin listings
+         // still see the widget, without compiling its QML tree until placed.

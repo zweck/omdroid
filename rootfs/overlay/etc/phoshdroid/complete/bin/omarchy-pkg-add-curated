@@ -1,0 +1,20 @@
+#!/bin/bash
+# Android PRoot has no setuid/polkit authority. Use the existing guest broker.
+omarchy_bin=${OMARCHY_PATH:-/usr/share/omarchy}/bin
+if [[ ${OMARCHY_PROOT:-0} != 1 ]]; then
+  exec "$omarchy_bin/omarchy-pkg-add-curated" "$@"
+fi
+
+if (( $# == 0 )); then
+  echo 'Usage: omarchy-pkg-add-curated <packages...>' >&2
+  exit 1
+fi
+for package in "$@"; do
+  if [[ ! $package =~ ^[a-z0-9][a-z0-9+._-]*$ ]]; then
+    echo 'omarchy-pkg-add-curated: expected a package name' >&2
+    exit 1
+  fi
+done
+# Keep package presence checks, deferred queues, signatures and failure status
+# in Omarchy's installer. Its sudo client supports both terminals and pipes.
+exec "$omarchy_bin/omarchy-pkg-add" "$@"

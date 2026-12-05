@@ -97,6 +97,8 @@
             android:foregroundServiceType="specialUse"
             android:exported="false" />
 
+        <service android:name=".launch.GuestUpdateService"
+            android:foregroundServiceType="dataSync" android:exported="false" />
         <service
             android:name="com.phoshdroid.app.ai.ModelDownloadService"
             android:foregroundServiceType="dataSync"

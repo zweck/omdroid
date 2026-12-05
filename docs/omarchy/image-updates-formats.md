@@ -56,7 +56,11 @@ overlays=<comma-separated versionCodes applied, ascending, may be empty>
 
 `sha256` is kept for the existing "same asset, new versionCode" fast path. `base` is what the overlay
 chain is validated against: an overlay is only applied when `base` equals the digest of the base asset the
-running APK ships. When they differ, the installer does one full additive extract and resets `overlays=`.
+running APK ships. When they differ, the installer requires a staged runtime update and leaves
+the installed tree and its marker unchanged. Empty/legacy markers also identify installed
+guests; they must never trigger an in-place full extraction. Only a tree without a marker
+can take a first extraction. A signed package migration does not fabricate a new base-image
+digest: a delta targeting a different base is refused on its private clone as well.
 
 ## 4. Applying an overlay (installer contract)
 
@@ -65,6 +69,12 @@ running APK ships. When they differ, the installer does one full additive extrac
    so a user's file under `/home/omarchy` still wins.
 3. Delete every path in `remove.txt` that is not under `/home/omarchy`; ignore paths that do not exist.
 4. Append the overlay's versionCode to `overlays=` and write the stamp atomically.
+
+The app applies same-base deltas with its mutation gate held and guest processes stopped.
+Document/model/settings writers and new sessions cannot enter while an overlay remains pending.
+On a package migration, any applicable deltas are applied only to its private clone before
+readiness can confirm that clone. A launch with no shipped deltas skips this path entirely,
+including base-image hashing and stamp rewrites.
 
 An apply interrupted at any point leaves the overlay absent from `overlays=`, so the next launch re-applies
 it. Every step above is idempotent: writing the same bytes again changes nothing, deleting an absent path

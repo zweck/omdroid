@@ -76,21 +76,44 @@ class OverlayChainTest {
     }
 
     @Test
-    fun `a full extract resets overlays and sets base`() {
+    fun `a changed base preserves installed files and stamp for staged migration`() {
         val asset = baseTar("etc/hostname" to "new base")
-        GuestImageStamp(35, "rootfs.bin", "0ld", base = "0ld", overlays = listOf(36L, 37L)).write(marker())
-        val atFirstApply = mutableListOf<GuestImageStamp?>()
+        File(tempDir, "etc").mkdirs()
+        File(tempDir, "etc/hostname").writeText("user hostname")
+        GuestImageStamp(35, "rootfs.bin", "old", base = "old", overlays = listOf(36L)).write(marker())
+        val before = marker().readText()
+        val calls = mutableListOf<Long>()
 
-        val outcome = chain(asset, shipped(38), versionCode = 38, onApply = { atFirstApply += stamp() })
+        assertEquals(GuestImageChainOutcome.RequiresMigration,
+            chain(asset, shipped(38), versionCode = 38, calls = calls))
+        assertEquals("user hostname", File(tempDir, "etc/hostname").readText())
+        assertEquals(before, marker().readText())
+        assertEquals(emptyList<Long>(), calls)
+    }
 
-        assertEquals(GuestImageChainOutcome.Ready(sha256(asset), listOf(38L)), outcome)
-        assertEquals("new base", File(tempDir, "etc/hostname").readText())
-        assertEquals(
-            listOf(GuestImageStamp(38, "rootfs.bin", sha256(asset), base = sha256(asset), overlays = emptyList())),
-            atFirstApply,
-            "right after the extract the stamp names the new base and no overlays",
+    @Test
+    fun `legacy and foreign markers never trigger in-place extraction`() {
+        val asset = baseTar("etc/hostname" to "replacement")
+        for (contents in listOf("", "legacy", "versionCode=35\nasset=rootfs-agent.bin\n",
+                "versionCode=35\nasset=rootfs.bin\nsha256=${"0".repeat(64)}\n")) {
+            marker().writeText(contents)
+            val calls = mutableListOf<Long>()
+            assertEquals(GuestImageChainOutcome.RequiresMigration, chain(asset, shipped(36), calls = calls))
+            assertEquals(contents, marker().readText())
+            assertFalse(File(tempDir, "etc/hostname").exists())
+            assertEquals(emptyList<Long>(), calls)
+        }
+    }
+
+    @Test
+    fun `overlay-only entry point cannot recreate a missing base`() {
+        val outcome = GuestImageInstaller.ensureChain(
+            targetDir = tempDir, image = GuestImage("rootfs.bin", 36),
+            openAsset = { error("must not open the base") }, overlays = shipped(36),
+            openOverlay = { error("must not open an overlay") }, allowFreshExtraction = false,
         )
-        assertEquals(GuestImageStamp(38, "rootfs.bin", sha256(asset), base = sha256(asset), overlays = listOf(38L)), stamp())
+        assertEquals(GuestImageChainOutcome.RequiresMigration, outcome)
+        assertFalse(marker().exists())
     }
 
     @Test
@@ -137,18 +160,6 @@ class OverlayChainTest {
         assertEquals("tree", File(tempDir, "etc/hostname").readText(), "the base is not re-extracted")
         assertEquals("new shim", File(tempDir, "usr/bin/bwrap").readText())
         assertEquals(GuestImageStamp(36, "rootfs.bin", sha256(asset), base = sha256(asset), overlays = listOf(36L)), stamp())
-    }
-
-    @Test
-    fun `a legacy stamp whose sha256 differs takes the full extract`() {
-        val asset = baseTar("etc/hostname" to "new base")
-        marker().writeText("versionCode=35\nasset=rootfs.bin\nsha256=${"0".repeat(64)}\n")
-
-        val outcome = chain(asset, shipped(36), versionCode = 36)
-
-        assertEquals(GuestImageChainOutcome.Ready(sha256(asset), listOf(36L)), outcome)
-        assertEquals("new base", File(tempDir, "etc/hostname").readText())
-        assertEquals(sha256(asset), stamp()!!.base)
     }
 
     @Test

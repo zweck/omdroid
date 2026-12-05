@@ -639,7 +639,14 @@ Item {
   // anything that needs them).
   Loader {
     id: voiceLink
-    source: Qt.resolvedUrl("../omamobile.voice/VoiceLinkClient.qml")
+    readonly property bool installed: {
+      var registry = shell && shell.pluginRegistry ? shell.pluginRegistry : null
+      var revision = registry ? registry.registryRevision : 0
+      var plugins = registry ? registry.installedPlugins : null
+      return !!(plugins && plugins["omamobile.voice"])
+    }
+    active: installed
+    source: installed ? Qt.resolvedUrl("../omamobile.voice/VoiceLinkClient.qml") : ""
   }
   readonly property var voice: voiceLink.item ? voiceLink.item.voice : null
 

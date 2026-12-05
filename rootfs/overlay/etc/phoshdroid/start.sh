@@ -27,6 +27,7 @@ export LANG=C.UTF-8 LC_ALL=C.UTF-8
 # uv hardlinks its cache into a tool environment and proot refuses link(), so it must copy. Same for any
 # pip-style installer that tries to save space with hard links.
 export UV_LINK_MODE=copy
+bash /etc/phoshdroid/complete/omdroid-bwrap.sh
 
 # Geometry arrives from the host as OMARCHY_OUTPUT_*; the Xlorie variables are
 # the fallback for a manual launch from a shell.
@@ -44,14 +45,12 @@ export XDG_DATA_DIRS=/opt/omarchy-android/hyprland/share:/usr/local/share:/usr/s
 # Apply the bundled upgrade once, before the first session login shell.
 bash /etc/phoshdroid/bin/omdroid-upgrade-vapoursynth.sh || echo "vapoursynth: package upgrade failed; will retry next session"
 # /etc/phoshdroid/lib comes first: it holds the APK-synced aquamarine with touch
-# (libaquamarine.so.13, see lib/README.md), which wins over the image copy below.
+# (libaquamarine.so.15, see lib/README.md), which wins over the image copy below.
 export LD_LIBRARY_PATH=/etc/phoshdroid/lib:/opt/omarchy-android/mesa/root/usr/lib:/opt/omarchy-android/aquamarine/lib
 
-# The /opt Hyprland is built against the image's hypr* libraries. A full system
-# upgrade (a bare yay is yay -Syu) moves them on: hyprgraphics becomes .so.6 and
-# needs a newer libjxl than the image has, so the binary cannot start. The yay
-# shim and the root broker refuse upgrades for that reason; there is no library
-# alias here, because the dependency closure cannot be reproduced by hand.
+# The registered graphics package declares its library dependencies. The root
+# broker admits full upgrades only with that package registered; pacman rejects
+# incompatible library changes until a matching graphics rebuild is available.
 
 # GPU path (launch-contract section 9). The host resolves the mode and passes
 # OMDROID_GPU=kgsl|software; a manual launch from a shell has no host, so the
@@ -85,6 +84,9 @@ export OMDROID_GPU OMDROID_GPU_SOURCE
 # Every variable below is the same in both modes: the nested Wayland path does not
 # depend on the GPU vendor. The Android patched Mesa wins over the stock one.
 export LIBGL_DRIVERS_PATH=/opt/omarchy-android/mesa/root/usr/lib/dri
+# GBM loads its backend separately from the ELF and DRI search paths. Without
+# this, the custom loader opens the stock backend and mixes two Mesa builds.
+export GBM_BACKENDS_PATH=/opt/omarchy-android/mesa/root/usr/lib/gbm
 export AQ_NO_KMS_REQUIREMENT=1 AQ_NO_MODIFIERS=1
 export AQ_WAYLAND_REFRESH_MHZ="$OMARCHY_REFRESH_MHZ"
 export HYPRLAND_SHM_DAMAGE=1
@@ -99,6 +101,8 @@ export XWAYLAND_NO_GLAMOR=1
 # so GTK_MODULES is not set: gail:atk-bridge would name modules the image does not
 # have). The three switches that used to disable accessibility are gone on purpose.
 export QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 ACCESSIBILITY_ENABLED=1
+# The accessibility bus must activate services without a systemd user manager.
+export ATSPI_DBUS_IMPLEMENTATION=dbus-daemon
 if [ "$OMDROID_GPU" = software ]; then
     export OMARCHY_GPU_MODE=software
     export MESA_LOADER_DRIVER_OVERRIDE=swrast LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe
@@ -204,11 +208,17 @@ if [ -f "$session_env" ]; then
     echo "session.env: read $session_env"
 fi
 
+# Read the persistent UWSM opt-out before adopting or restoring the image launcher.
+bash /etc/phoshdroid/complete/omdroid-uwsm.sh
+
 # Per-feature hooks, run after session.env so its switches apply: mem (memory and
 # software GPU), share (Android storage), complete (Omarchy features under
 # Android). Each is a plain bash script that returns within a few seconds and
 # starts any long-running helper in the background itself. A failing hook is
 # logged and never stops the session.
+# The host owns this session endpoint. Start the IME transport without delaying rendering.
+python3 /etc/phoshdroid/complete/omdroid-ime.py --launch &
+
 for hook in /etc/phoshdroid/mem/session-start.sh /etc/phoshdroid/share/session-start.sh /etc/phoshdroid/complete/session-start.sh /etc/phoshdroid/audio/session-start.sh; do
     if [ -f "$hook" ]; then
         bash "$hook" || echo "hook $hook rc=$?"
@@ -257,10 +267,14 @@ export PHOSHDROID_XDISPLAY="$DISPLAY"
 # session bus, so it is set up in the same wrapper: the session bus config curates
 # its service directory, which means org.a11y.Bus is only activatable once its
 # service file is there, and the launcher then owns the private a11y bus and the
-# registry. --a11y=1 turns the bus on without the GNOME gsettings key, which this
-# image has no session to set. The text-focus watcher resolves and logs the
+# registry. AT-SPI 2.62 rejects the old a11y/screen-reader flags; registering
+# the focus listener enables accessibility, without enabling a screen reader.
+# The text-focus watcher resolves and logs the
 # accessibility address asynchronously; a diagnostic gdbus query must not hold
 # up cage while the accessibility service starts.
+# Register the current official portal services before the session bus reads
+# its curated directory. They activate on demand; custom entries stay intact.
+python3 /etc/phoshdroid/bin/omdroid-session-portals.py || echo "portal services: preparation failed"
 exec dbus-run-session \
     --config-file=/home/omarchy/.config/omarchy/proot-session-bus.conf \
     bash --noprofile --norc -lc '
@@ -271,7 +285,7 @@ exec dbus-run-session \
             echo "a11y: org.a11y.Bus.service is missing from the image"
         fi
         if [ -x /usr/lib/at-spi-bus-launcher ]; then
-            /usr/lib/at-spi-bus-launcher --launch-immediately --a11y=1 --screen-reader=0 &
+            /usr/lib/at-spi-bus-launcher --launch-immediately &
         else
             echo "a11y: /usr/lib/at-spi-bus-launcher is missing"
         fi

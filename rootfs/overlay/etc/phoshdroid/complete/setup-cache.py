@@ -202,7 +202,8 @@ def context(kind, script):
     links.update(usrbin / name for name in browsers)
     links.update(binary / name for name in (*browsers, "omarchy-system-lock", "omarchy-system-logout",
                  "omarchy-system-reboot", "omarchy-system-shutdown", "systemctl", "omdroid-session",
-                 "xdg-terminal-exec", "omarchy-default-terminal", "omdroid-codex"))
+                 "xdg-terminal-exec", "omarchy-default-terminal", "omdroid-codex", "omarchy-pkg-add-curated"))
+    links.add(omarchy_bin / "omarchy-pkg-add-curated")
     links.add(omarchy_bin / "omarchy-default-terminal")
     links.add(Path(env.get("OMDROID_COMPLETE_REAL_XTE", "/usr/bin/xdg-terminal-exec")))
     commands = [env.get("OMDROID_COMPLETE_NVIM", "nvim"), env.get("OMDROID_COMPLETE_NANO", "nano"), "brave", "bash"]

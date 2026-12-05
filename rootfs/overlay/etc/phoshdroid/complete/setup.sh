@@ -223,6 +223,30 @@ else
     say "browser: the image launchers kept (switch)"
 fi
 
+# --- curated package installation -------------------------------------------------
+# Agent account setup has no stdin terminal. Native polkit cannot authorize a
+# package install under PRoot; the managed wrapper uses our existing sudo broker.
+pkg_link=$BIN/omarchy-pkg-add-curated
+pkg_ours=$D/bin/omarchy-pkg-add-curated
+pkg_real=$OMARCHY_BIN/omarchy-pkg-add-curated
+pkg_current=$(readlink "$pkg_link" 2> /dev/null || true)
+if [ "$all" != 0 ]; then
+    if { [ ! -e "$pkg_link" ] && [ ! -L "$pkg_link" ]; } || [ "$pkg_current" = "$pkg_ours" ] || [ "$pkg_current" = "$pkg_real" ] || [ "$pkg_current" = "$USRBIN/omarchy-pkg-add-curated" ]; then
+        link_ours omarchy-pkg-add-curated "$pkg_ours"
+        say "packages: curated installs use the guest broker"
+    else
+        say "packages: kept existing $pkg_link (foreign)"
+    fi
+elif [ "$pkg_current" = "$pkg_ours" ]; then
+    if [ -e "$pkg_real" ]; then
+        ln -sfn "$pkg_real" "$pkg_link" || setup_failed=1
+    elif [ -e "$USRBIN/omarchy-pkg-add-curated" ]; then
+        ln -sfn "$USRBIN/omarchy-pkg-add-curated" "$pkg_link" || setup_failed=1
+    else
+        rm -f "$pkg_link" || setup_failed=1
+    fi
+fi
+
 # --- native agent panel and standalone Codex ---------------------------------------
 # Use the panel's own discovery, refresh timer and collectors. No new widget,
 # periodic helper, downloads, sign-in or execution permission is enabled here.

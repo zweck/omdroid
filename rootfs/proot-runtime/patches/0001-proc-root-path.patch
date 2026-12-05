@@ -1,0 +1,19 @@
+--- a/src/path/canon.c
++++ b/src/path/canon.c
+@@ -314,6 +314,16 @@
+ 						       proc_base, component, comparison);
+ 				switch (status) {
+ 				case CANONICALIZE:
++					/* The emulated root link stores a host path.
++					 * Resolve it in the caller namespace before
++					 * canonicalizing; otherwise the root prefix
++					 * is applied a second time.  Keep readlink()
++					 * reporting the existing host-path value. */
++					if (strcmp(component, "root") == 0) {
++						status = detranslate_path(tracee, scratch_path, NULL);
++						if (status < 0)
++							return status;
++					}
+ 					/* The symlink is already dereferenced,
+ 					 * now canonicalize it.  */
+ 					goto canon;

@@ -1,0 +1,78 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -17,7 +17,9 @@
+ set_target_properties(titlebars PROPERTIES PREFIX "")
+ # Hyprland exposes inline globals through its headers, so whole-library hidden
+ # visibility breaks the host API. Our own types/globals have unique OmarchyFloating names.
+-target_compile_options(titlebars PRIVATE -fno-gnu-unique)
++if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
++  target_compile_options(titlebars PRIVATE -fno-gnu-unique)
++endif()
+ 
+ find_package(PkgConfig REQUIRED)
+ pkg_check_modules(deps REQUIRED IMPORTED_TARGET
+--- a/barDeco.cpp
++++ b/barDeco.cpp
+@@ -88,7 +88,7 @@
+   info.edges = DECORATION_EDGE_TOP;
+   info.priority = PRECEDENCE ? 10005 : 5000;
+   info.reserved = true;
+-  info.desiredExtents = {{0, m_hidden || !ENABLED ? 0 : HEIGHT}, {0, 0}};
++  info.desiredExtents = {{0, m_hidden || !ENABLED ? 0 : static_cast<int>(HEIGHT)}, {0, 0}};
+   return info;
+ }
+ 
+@@ -448,7 +448,7 @@
+   float offset = barPadding;
+ 
+   for (auto &b : g_pOmarchyFloatingGlobalState->buttons) {
+-    const auto BARBUF = Vector2D{(int)assignedBoxGlobal().w, barHeight};
++    const auto BARBUF = Vector2D{static_cast<int>(assignedBoxGlobal().w), static_cast<int>(barHeight)};
+     Vector2D currentPos = Vector2D{(BUTTONSRIGHT ? BARBUF.x - barButtonPadding - b.size - offset : offset), (BARBUF.y - b.size) / 2.0}.floor();
+ 
+     if (VECINRECT(COORDS, currentPos.x, currentPos.y, currentPos.x + b.size + barButtonPadding, currentPos.y + b.size)) {
+@@ -698,7 +698,7 @@
+     const auto scaledButtonsPad = BARBUTTONPADDING * scale;
+ 
+     // check if hovering here
+-    const auto BARBUF = Vector2D{(int)assignedBoxGlobal().w, HEIGHT};
++    const auto BARBUF = Vector2D{static_cast<int>(assignedBoxGlobal().w), static_cast<int>(HEIGHT)};
+     Vector2D currentPos =
+         Vector2D{(BUTTONSRIGHT ? BARBUF.x - BARBUTTONPADDING - button.size - noScaleOffset : noScaleOffset), (BARBUF.y - button.size) / 2.0}.floor();
+     bool hovering = VECINRECT(COORDS, currentPos.x, currentPos.y, currentPos.x + button.size + BARBUTTONPADDING, currentPos.y + button.size);
+@@ -807,7 +807,7 @@
+ 
+   const auto scaledRounding = ROUNDING > 0 ? ROUNDING * pMonitor->m_scale - 2 /* idk why but otherwise it looks bad due to the gaps */ : 0;
+ 
+-  m_seExtents = {{0, HEIGHT}, {}};
++  m_seExtents = {{0, static_cast<int>(HEIGHT)}, {}};
+ 
+   const auto DECOBOX = assignedBoxGlobal();
+ 
+@@ -847,7 +847,7 @@
+     glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+ 
+     windowBox.translate(WORKSPACEOFFSET).scale(pMonitor->m_scale).round();
+-    g_pHyprOpenGL->renderRect(ctx, windowBox, CHyprColor(0, 0, 0, 0), {.round = scaledRounding, .roundingPower = m_pWindow->presentation().roundingPower()});
++    g_pHyprOpenGL->renderRect(ctx, windowBox, CHyprColor(0, 0, 0, 0), {.round = static_cast<int>(scaledRounding), .roundingPower = m_pWindow->presentation().roundingPower()});
+     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+ 
+     glStencilFunc(GL_NOTEQUAL, 1, -1);
+@@ -897,7 +897,7 @@
+     glStencilFunc(GL_ALWAYS, 1, 0xFF);
+   }
+ 
+-  CBox textBox = {titleBarBox.x, titleBarBox.y, (int)BARBUF.x, (int)BARBUF.y};
++  CBox textBox = {titleBarBox.x, titleBarBox.y, static_cast<double>(static_cast<int>(BARBUF.x)), static_cast<double>(static_cast<int>(BARBUF.y))};
+   const bool SHOWTITLE = ENABLETITLE && m_pTextTex;
+   if (SHOWTITLE || ICONTEX) {
+     const auto BARPADDING = g_pOmarchyFloatingGlobalState->config.barPadding->value();
+@@ -1061,7 +1061,7 @@
+   unsigned int hoverState = 0;
+   for (size_t i = 0; i < g_pOmarchyFloatingGlobalState->buttons.size(); ++i) {
+     const auto &b = g_pOmarchyFloatingGlobalState->buttons[i];
+-    const auto BARBUF = Vector2D{(int)assignedBoxGlobal().w, HEIGHT};
++    const auto BARBUF = Vector2D{static_cast<int>(assignedBoxGlobal().w), static_cast<int>(HEIGHT)};
+     Vector2D currentPos = Vector2D{(BUTTONSRIGHT ? BARBUF.x - BARBUTTONPADDING - b.size - offset : offset), (BARBUF.y - b.size) / 2.0}.floor();
+ 
+     if (VECINRECT(COORDS, currentPos.x, currentPos.y, currentPos.x + b.size + BARBUTTONPADDING, currentPos.y + b.size))

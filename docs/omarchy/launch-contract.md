@@ -58,6 +58,14 @@ and no session restart: within 15 s of the root
 changing, `docs/omarchy/tools/probe.sh` prints `VERDICT: PASS` and the windows that were open are
 still open. The host does not kill or restart the session because the display size changed.
 
+The watcher's destructive layer-recovery path requires both a stable monitor
+and a continuously observed layer fault for five seconds. A healthy sample,
+missing observation, or change of monitor/shell/UI/fault resets the fault grace.
+Suspected faults temporarily trigger fresh layer samples on each poll. A brief
+mobile dock/home-strip handoff during app mapping therefore cannot restart the
+shell merely because the monitor has been stable for a long time. Persistent
+faults retain the existing bounded restart/recovery rules.
+
 ## 4. Scale
 
 `OMARCHY_SCALE` is `1` or `2` (integers). The host picks it from the display density unless the
@@ -141,6 +149,14 @@ not work under proot) and `su`/`run0`/`pkexec` cannot help, but 70 of Omarchy's 
 - **What it is**: fake root only. Everything still runs as the Android app's own uid inside its
   private storage, so `sudo` grants no privilege it did not already have. `systemctl` still does
   not work (there is no systemd in this guest).
+
+The headless Agent prepares `~/.local/share/omdroid/python` with `python3 -m venv`
+on first startup. The bundled ensurepip wheel supplies pip without network access;
+Arch system Python stays externally managed. The Agent exports that environment
+as `VIRTUAL_ENV` and puts its executables first on `PATH`, so the proxy and its
+unprivileged shell tools share the same package installation. Later starts reuse
+a working environment or retry an incomplete one. Bootstrap errors are retained
+in `~/.local/state/omdroid/python-bootstrap.log` and do not block inference.
 
 ## 8. Docking (monitor, keyboard, mouse)
 
@@ -291,6 +307,20 @@ honoured even when that probe disagrees. The decision is made once per session s
 | `OMDROID_GPU_SOURCE` | `auto`, `setting` | `auto`: the host chose from the device, so the guest may fall back once (below). `setting`: the user chose, nothing overrides it |
 
 **The per-mode variables** (everything else in the guest environment is identical in both):
+
+In both modes, `start.sh` selects the owned Mesa library directory through
+`LD_LIBRARY_PATH`, `/opt/omarchy-android/mesa/root/usr/lib/dri` through
+`LIBGL_DRIVERS_PATH`, and `/opt/omarchy-android/mesa/root/usr/lib/gbm` through
+`GBM_BACKENDS_PATH`. GBM discovers its backend independently of the other two
+paths; falling back to the stock backend mixes incompatible Mesa builds.
+
+The stock Chromium preset uses native Wayland windows and ANGLE/OpenGL with
+this same owned Mesa backend. Chromium's Wayland compositor requires a DRM
+render node that Android does not expose here. Select software window
+compositing at browser startup (`--disable-gpu-compositing`) to avoid its late
+fallback invalidating the first page's WebGL contexts. WebGL continues to use
+FD730 rendering with readback; WebGL 1/2 shader, texture and animation checks
+pass on the tablet. Hardware window composition is not claimed.
 
 | Variable | `kgsl` | `software` |
 |---|---|---|
@@ -682,6 +712,50 @@ A host time-zone change takes effect when the next guest session starts. The gue
 uses its own installed tzdata rules; this does not update that database, change the
 system clock, or start a time daemon. No additional Android permission is needed.
 
+### Image-delta updates and root selection
+
+Same-base image deltas from main run through `GuestRuntimeAccess` with the root
+mutation gate held and guest processes stopped. Pending deltas block external
+writers and new sessions; an interrupted overlay can retry using its backup and
+unstamped version. A different or unrecognized base returns `RequiresMigration`
+and leaves the installed tree and marker untouched. Full first extraction remains
+exclusive to a missing marker; an APK version change never replaces an installed
+image in place. Package migration applies any compatible deltas to its private
+clone before desktop readiness. No shipped deltas means no base-asset read or
+stamp rewrite on this path. See [the image update contract](image-updates-formats.md).
+
+UI pin settings use the selected, confirmed root and the same writer gate. Main's
+keyboard-plus-built-in-panel-size policy is retained independently of display
+selection. The desktop packager and session start share the bwrap adapter installer,
+so glycin sees the same shim after a fresh extraction or an APK overlay update.
+The signed official cohort supplies uv; no second unregistered download shadows it.
+
+The managed `uwsm-app` shim consumes UWSM unit properties such as
+`-p OOMPolicy=continue` and `-pOOMPolicy=continue` before launching the child
+directly under PRoot. It
+preserves child arguments and exit status, rejects malformed/unsupported launcher
+options, and delegates unchanged outside PRoot. The packager and session startup
+install the same APK-synced helper. Adoption replaces only the exact known base
+image shim or our existing link; custom launchers are preserved. Before adoption,
+the original shim is saved as `/usr/local/bin/uwsm-app.real` without overwriting
+an unrelated backup. Set `OMDROID_COMPLETE_UWSM=0` (or `OMDROID_COMPLETE=0`) in
+`~/.config/omdroid/session.env` to restore it; the installer runs after that file
+is read and keeps the opt-out across sessions. For earlier installs without a
+backup, opt-out removes only our link, exposing `/usr/bin/uwsm-app` instead.
+Curated-package opt-out restores the Omarchy-bin launcher, falling back to the
+image launcher in `/usr/bin` when present. The bwrap installer falls back to
+installing if its checksum utility is absent or fails, retaining the real binary.
+The UWSM shim also supports the floating presentation terminals used by
+Install > AI, which otherwise fail before showing a window. This change does
+not grant Codex execution consent.
+
+Curated package installation under PRoot delegates to Omarchy's normal package
+installer and the existing guest `sudo` broker, including when the agent panel
+supplies `/dev/null` on stdin. Native sessions retain the polkit route. The
+managed link preserves custom launchers and is removed/restored when completeness
+setup is disabled. Package checks, signature verification and installer failures
+remain enforced; installing an agent does not enable its execution consent.
+
 ## 15. Text-input focus (guest -> host)
 
 The host cannot see whether anything inside the guest wants text input, so the guest publishes
@@ -737,6 +811,46 @@ text fields are. The accessibility file covers the XWayland side of that gap; a 
 accessibility tree at all (foot is one) stays invisible to both.
 
 
+### Composed input (host -> guest)
+
+`ImeBridge` is active only for a desktop session. The `LorieView` input connection
+accepts Android preedit/commit calls and sends ordered replacement edits to the
+inner desktop. Physical keyboard input retains the native scancode path. Preedit
+is displayed by minimal replacement, with Unicode code-point deletion rather than
+UTF-16-unit deletion; committing unchanged preedit does not type it twice.
+
+- The host publishes a random abstract Unix socket name in
+  `omdroid-ime-endpoint` under the session runtime directory. It accepts only its
+  own Android UID through kernel peer credentials. `start.sh` starts the guest
+  receiver as a Hyprland child, so its display variables name the inner servers.
+- The receiver sends the `OIM1` handshake. Each request is a big-endian four-byte
+  length followed by bounded UTF-8 JSON (version 1, edit/control-key operation,
+  opaque focus generation). A one-byte reply acknowledges acceptance. The host
+  serializes requests, limits the queue, discards stale focus generations, and
+  never replays edits after a transport failure. Ending the session closes the
+  connection and removes its endpoint and focus marker. An idle peer disconnect
+  is detected without waiting for a keystroke; a guest supervisor restarts a
+  failed receiver while the session endpoint exists. A disconnect also clears
+  Android composition so the next candidate cannot replace an unacknowledged edit.
+- Only the opaque focus generation is written to `omdroid-ime-focus`. Input and
+  preedit text stay in process memory and socket/pipe buffers; neither is logged,
+  stored on disk, passed in command arguments, or put on the clipboard. The guest
+  never reads field contents. X11 delivery additionally checks the focused
+  window's owning process against the compositor's active client.
+- Native Wayland input uses the owned `omdroid-ime-type` helper. It submits a
+  bounded virtual-keyboard map with literal text on printable physical keycodes.
+  XWayland input uses its own XTEST keyboard and temporary Unicode mappings,
+  updating all keys in a batch with one map notification and restoring the
+  borrowed mappings after each edit. Both routes preserve ordered
+  replacement/deletion. The passive focus sensor remains passive.
+- A password/PIN focus report selects a password Android editor; normal fields
+  allow composition and predictions. All bridged fields disable personalized
+  learning. Changing password purpose restarts the Android input connection.
+  Physical key presses clear the preceding software composition so a candidate
+  cannot replace text at a caret or field changed through the native key path.
+- Native helper build instructions are in `rootfs/text-input/README.md`. Host
+  protocol and composition tests do not replace Android IME/device validation.
+
 ## 16. Versioned desktop payload
 
 Before syncing guest-overlay or starting any guest process, the launcher reads
@@ -758,11 +872,227 @@ into their first-party source directories, since runtime copies outside the
 Omarchy tree no longer qualify as trusted first-party plugins. See
 [pinned-desktop-updates.md](pinned-desktop-updates.md) for build and recovery details.
 
+## Mainline runtime link storage
+
+The host creates `<rootfs>/.l2s` before starting either PRoot session and passes
+its canonical host-root path as `PROOT_L2S_DIR` to both the uid-1000 desktop and the
+fake-root broker. This directory contains durable file data for emulated hard
+links. It must survive session cleanup, application updates and user-state
+migration. A symlink or regular file at this path is rejected without removing
+it. Guest package operations otherwise left hidden backing files in application
+directories, making recursive removal fail. The behavior reproduces on both the
+reference and current Termux PRoot; setting the upstream storage convention fixes
+the cleanup matrix.
+
+PRoot canonicalizes its root binding but stores the link-directory environment
+value literally. On Android, mixing `/data/user/0` with `/data/data` makes newly
+created emulated hard links unreadable inside the guest, including GPG keyring
+locks. Migration uses the same canonical prefix for new and copied backing
+chains. Canonicalization does not bypass the rejection of a symlink at `.l2s`.
+
+The embedded X server starts through `CmdEntryPoint.startEmbedded(context, args)`.
+It uses the host application context for connection broadcasts and loads Xlorie
+through the APK class loader. The standalone command-line entry point remains
+separate; its synthetic context and hidden-API broadcast fallback are not the
+embedded application's initialization contract.
+
+## Managed Android host runtime
+
+`rootfs/bootstrap.lock.json` pins the Termux prefix packages by version, URL and
+SHA-256. `package-bootstrap.py` builds `bootstrap.bin` and
+`host-prefix.properties` deterministically. `package-host-runtime.py` separately
+packages the locked Bash/PRoot ELF closure into Android's native executable
+directory. PRoot and its loader are rebuilt using the pinned source, NDK and
+compatibility patches in `rootfs/proot-runtime/`; `host-runtime.json` records
+that source override, dependency inputs and final ELF hashes. The native pair
+is selected explicitly by the launcher and `PROOT_LOADER`. Building the host
+runtime now requires `ANDROID_NDK_HOME` (or `--ndk` for the native packager).
+The prefix does not claim to be a dpkg-managed Termux installation.
+
+The launcher prepares `files/host-runtime/<archive-sha256>` before starting the
+service. It verifies the compressed payload before extraction, publishes the
+completed directory by rename, and reuses it on subsequent launches. Interrupted
+staging is discarded without following symlinks. The audio server uses this
+versioned runtime; its state stays under `files/audio`. Older runtimes are retained
+for recovery. The existing `files/usr` prefix, including every nested guest root,
+is never overwritten by this host-runtime update.
+
+This does not implement migration of an existing guest's pacman packages or
+custom graphics. Those require the separate full guest update transaction.
+
+### Session portals
+
+Before creating the curated session bus, `start.sh` exposes the installed
+official Desktop, GTK backend and PermissionStore activation entries through
+`omdroid-session-portals.py`. Existing user service files and links are preserved;
+the helper creates only absent entries and starts no daemons. Before starting
+either Quickshell client, `omarchy-launch-shell` publishes its compositor
+Wayland/display/session variables to D-Bus without a systemd call. This also
+covers inherited user configs that replace the default autostart module and lets
+GTK discover and activate the current settings portal when it is needed.
+
+The paired PRoot fixes are required for portal caller-root identification.
+Settings and GTK window controls have passed isolated Android checks; this
+does not establish document-FUSE, screencast or other portal interface support.
+Those interfaces retain their separate Android feature gates.
+
+
+### Guest dependency cohort
+
+Before DesktopUpdate or GuestOverlay can modify an extracted guest, the launcher
+checks `guest-runtime.properties` against the registered aarch64
+`omdroid-graphics-runtime` package and its build-manifest checksum. The separate package target marker also detects required Qt/media/provider updates. An incompatible guest requires staged migration before desktop or native overlay replacement; the original remains untouched.
+
+The image builder installs the frozen official packages through pacman, then
+installs the signed custom graphics package. Pacman owns the custom binaries and
+enforces their SONAME dependencies. Fifteen dependencies lacking upstream
+SONAME provides currently use the tested package versions; they must be
+revalidated with a newer graphics package when those versions change. The root
+broker allows normal full upgrades once this package is registered; its legacy
+protection remains for older unregistered images. The yay shim delegates to the
+official ARM package rather than bootstrapping an AUR binary or partially
+refreshing package databases.
+
+The development branch also builds `guest-update.bin` and
+`guest-update.properties`: checksum-pinned repository snapshots, public keyrings,
+the signed Android graphics package, and the migration code share one cohort
+identity. `GuestUpdateBundle` verifies the archive before bounded extraction.
+`GuestPackageTransaction` accepts a distinct sibling clone, uses private runtime
+directories and durable PRoot link storage, and requires a matching successful
+receipt. It never publishes an active root. The transaction retains user package
+pins/custom repositories and Nautilus-dependent apps, and validates the complete
+package and graphics cohort. A payload-free metapackage is a valid package DB
+entry. Storage sizing and cloning omit runtime mount contents. Mode-000
+`/sdcard` and `~/Phone` directories created by PRoot are copied as empty
+placeholders with their original permissions, without opening them or changing
+the source guest. Readable directories and symlinks at those paths retain their
+ordinary copy behavior; unreadable persistent directories still reject the
+upgrade rather than silently losing files.
+An already-current graphics package is reinstalled on the clone through the
+same signature-required configuration before strict integrity validation,
+restoring file metadata changed by extraction/overlay sync. Changed graphics
+versions remain part of the full dependency solve; integrity checks are not
+relaxed for file permissions, timestamps, links or contents.
+
+The full old-image transaction and normal-launch migration pass on the
+tablet, including the actual Android restart boundary and confirmed migrated
+boot. The RC3 Android lifecycle test also passes cancellation during copying
+and package installation, explicit retry, existing-document-URI writes into the
+confirmed new root, and reset of that migrated guest with retained old versions.
+
+Fresh images and unpublished upgrade clones share `browser_defaults.py`.
+It updates only the exact shipped Chromium flags (with its optional managed IME
+block), preserving custom flags, explicit Chromium session overrides and linked
+configuration. For that validated preset it applies mainline system-titlebar
+defaults only where no explicit frame preference exists. Other browser families
+are preserved. The upgrade receipt records the configuration decision.
+
+`GuestRuntimeAccess` is the shared selector for launcher, ProotService, dock and
+Android document access. Initial recovery rejects a copying/unconfirmed root.
+Legacy raw document descriptors require an Android restart after the current APK
+first observes a mismatched target; the proof is bound to this APK installation.
+A process restart or elapsed time is insufficient. New document writers remain
+blocked until the migrated desktop emits an actual ready marker and the root is
+confirmed. The former root and failed candidates remain available for recovery.
+A failed cohort requires the explicit Start again action, not lifecycle resume.
+
+Package migration runs behind a `dataSync` foreground service started from a
+visible launcher. Cancel/timeout interrupts copy/upgrade and leaves the old root
+selected. Package cancellation sends PRoot `SIGQUIT`, whose handler immediately
+sends `SIGKILL` to all tracees, including detached signing helpers, then drains
+their exit events. The caller waits up to five seconds for the tracer to exit.
+Android ART can leave that signal blocked in the spawned
+process. While waiting, cancellation therefore also reads `/proc/*/status` and
+kills only workers whose `TracerPid` identifies this PRoot. It rescans while exit
+events drain and force-stops the tracer only after that scan is empty. This
+includes GPG helpers reparented to init; a descendant-only walk misses them.
+Repeated cancellation cannot interrupt cleanup. Killing only the tracer was
+reproduced on Android leaving an orphaned `gpg-agent`. If cleanup times out, the mutation gate stays closed until the app
+restarts, preventing reset or retry against a still-running package worker.
+A ready-marker failure stops actual tracked guest/broker processes
+before recovery. Factory reset, after its existing confirmation, stops and waits
+for these processes, then removes only this distribution's base/runtime roots,
+without following symlinks. An interrupted reset resumes before root selection.
+Package directories can have no owner permissions. Reset repairs owner access
+on an inaccessible directory and retries only when its permission bits changed;
+other access failures still stop deletion and retain the reset request.
+Settings and launcher views share a singleTask activity. Settings uses an empty
+view host so the transparent preference fragment cannot expose loading artwork
+or progress controls beneath it. Returning from Settings
+(including after reset) removes its fragment and binds launcher views before any
+launch decision. Settings intents work on both cold and existing activities;
+onResume does not forward over a displayed settings screen.
+The launcher waits until resumed before starting a desktop after a long update.
+
+The launcher and update notification show the current stage and one monotonic
+elapsed timer for the whole migration. Host stages cover preparation, storage
+checks, copying and desktop payload installation. The guest atomically replaces
+`/var/lib/omdroid/updates/<cohort>/progress.properties` with `format=1` and a fixed
+stage name (`checking_packages`, `downloading`, `installing`, `verifying`, or
+`settings`). The host polls this small record while waiting interruptibly for
+the transaction. Missing, malformed or unknown records leave the current stage
+unchanged. Progress is informational: only the validation receipt and subsequent
+desktop readiness can publish and confirm the new root. No percentage or ETA is
+inferred from package counts. The launcher refreshes each second; notification
+refreshes follow stage changes or five elapsed seconds without repeated alerts.
+
+The foreground-service type and timeout handling follow Android's
+[data-sync service contract](https://developer.android.com/develop/background-work/services/fgs/service-types#data-sync)
+and [timeout requirements](https://developer.android.com/develop/background-work/services/fgs/timeout).
+
+### Current Android dependency cohort
+
+The host compiles against Android SDK 37.2 while retaining target SDK 35 for
+this dependency trial. `finalizeDsl` aligns embedded modules after their own
+upstream build scripts run. Android runtime policy changes from a target-SDK
+bump require a separate device trial. The version catalog owns app libraries
+and constraints for the embedded Termux runtime graph; its Android-before-8
+Commons IO restriction does not apply to this API-31-minimum application.
+Markwon 4.6.2, Preference 1.2.1 and JUnit 4.13.2 remain current in their upstream
+release lines. The empty `listenablefuture` artifact prevents duplicate classes
+and is intentionally retained with the current Android Guava variant.
+
+### Agent integration after the package upgrade
+
+Both image variants prepare the same signed package cohort. The standalone
+Agent image then removes desktop programs while retaining the graphics cohort
+manifest, target identity and only that package's descriptor for host
+compatibility checks. Its archive verifier accepts both supported tar member
+layouts. The desktop and Agent APKs retain their separate image assets and
+upstream release versions.
+
+Model downloads, deletion and staging cleanup use the selected, confirmed root.
+Before the first model download on a fresh install, the foreground download
+worker extracts and validates the flavor's guest image. Both launchers use the
+same initialization gate, so extraction excludes another extraction, model
+writer, migration or reset. Interrupted first extractions can retry; an already
+extracted incompatible or unconfirmed root still requires explicit migration.
+An active model-file operation prevents migration or reset; an update or reset
+rejects new model writers. A failed operation releases its access gate. Session
+switching keeps upstream's generation checks, with live child tracking and a
+bounded stop before copying or deleting roots. Existing standalone Agent roots
+still fail closed when incompatible; this change does not add a standalone
+migration UI. Full image and device validation remain required for release.
+
+### First-image stamps and staged updates
+
+A successful first extraction writes `.extraction_complete` with the running
+version code, flavor asset name and SHA-256 of the full compressed image. The
+fresh-install entry refuses any existing completion marker before opening an
+asset; an old bare marker is still an installed root. `GuestRuntimeAccess`
+checks the selected signed cohort before permitting writes. A changed APK or
+image therefore cannot re-extract over a user's package database: incompatible
+guests use the signed staged-copy transaction, and compatible guests retain
+managed desktop/overlay updates. The legacy prefix is also preserved; host
+runtime images are extracted only into new versioned staging directories.
+Interrupted first extraction has no marker and remains retryable under the
+same mutation gate used by model downloads and reset.
 ## 17. Agent engine backend (host -> guest)
 
 `~/.config/omdroid/ai-engine` selects the agent session's engine (`docs/omarchy/llamacpp-backend.md`).
 
-- `TensorFoldActivity` writes it atomically before `ProotService.startHeadless` for a `backend: "llamacpp"` catalogue
+- `TensorFoldActivity` writes it atomically under `GuestRuntimeAccess.withWritableRoot` in the selected,
+  confirmed guest before `ProotService.startHeadless` for a `backend: "llamacpp"` catalogue
   entry, and deletes it for a TensorFold entry. A missing file means `vulkan_tf serve` on 8080, exactly as before the
   file existed.
 - `ai/omdroid-ai.sh` reads it line by line and never sources it:

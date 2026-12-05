@@ -1,0 +1,37 @@
+--- a/bin/omarchy-pkg-missing
++++ b/bin/omarchy-pkg-missing
+@@ -3,8 +3,13 @@
+ # omarchy:summary=Returns true if any of the named packages are missing from the system (or false if they're all there).
+ # omarchy:args=<packages...>
+ 
++# Android graphics packages can provide an ABI-matched upstream component.
++# Respect those providers without changing native Omarchy package selection.
++query=(-Q)
++[[ ${OMARCHY_PROOT:-0} == 1 ]] && query=(-T)
++
+ for pkg in "$@"; do
+-  if ! pacman -Q -- "$pkg" &>/dev/null; then
++  if ! pacman "${query[@]}" -- "$pkg" &>/dev/null; then
+     exit 0
+   fi
+ done
+--- a/bin/omarchy-pkg-add
++++ b/bin/omarchy-pkg-add
+@@ -41,7 +41,7 @@
+   while IFS= read -r pkg; do
+     [[ -n $pkg && -z ${seen[$pkg]+x} ]] || continue
+     seen[$pkg]=1
+-    if ! pacman -Q -- "$pkg" &>/dev/null; then
++    if omarchy-pkg-missing "$pkg"; then
+       packages+=("$pkg")
+     fi
+   done <"$OMARCHY_PKG_QUEUE_FILE"
+@@ -70,7 +70,7 @@
+ 
+ for pkg in "${packages[@]}"; do
+   # Secondary check to handle states where pacman doesn't actually register an error
+-  if ! pacman -Q -- "$pkg" &>/dev/null; then
++  if omarchy-pkg-missing "$pkg"; then
+     echo -e "\033[31mError: Package '$pkg' did not install\033[0m" >&2
+     exit 1
+   fi

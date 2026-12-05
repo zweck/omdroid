@@ -1,5 +1,11 @@
 # Shipping guest image updates without losing the guest
 
+> Historical design/implementation report. The RC3 integration supersedes its
+> installed-guest re-extraction behavior: an existing marker with an unknown or
+> different base requires staged migration; it never permits in-place image
+> extraction. See [the current contract](image-updates-formats.md) and
+> [runtime gating](launch-contract.md#image-delta-updates-and-root-selection).
+
 Status: proposal. Written after the 0.0.35 round, where a one-file change (the bwrap shim) required a
 965 MB image inside a 1.06 GB APK, and where the obvious-looking workaround — uninstall and reinstall —
 would have deleted the owner's whole guest.

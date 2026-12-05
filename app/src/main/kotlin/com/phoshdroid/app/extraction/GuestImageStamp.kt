@@ -13,8 +13,9 @@ import java.security.MessageDigest
  * One `key=value` per line, written after a successful extraction and read
  * before the next one. An empty marker (every install up to the release that
  * introduced this file) carries no `versionCode` and no `asset`, so it parses as
- * "unknown image" and the tree is re-extracted once; an older build reading a
- * newer marker simply ignores the keys it does not know.
+ * "unknown image". Production treats that tree as installed and routes updates
+ * through staged migration; an older build reading a newer marker simply
+ * ignores the keys it does not know.
  *
  * [base] and [overlays] are the overlay chain (docs/omarchy/image-updates-formats.md,
  * section 3): the digest of the base asset the tree was extracted from, and the
@@ -125,8 +126,9 @@ sealed interface GuestImageOutcome {
 /**
  * The one extract-or-skip rule for a guest tree.
  *
- * Both launchers call this with their own asset ([GuestImage.asset]) and the
- * running version code:
+ * Both launchers use [GuestImageInstaller.installFresh], which rejects every
+ * installed marker before this rule can replace an image. The lower-level
+ * [GuestImageInstaller.ensure] operation has the following decision table:
  *
  * | marker state | action |
  * | --- | --- |
@@ -143,6 +145,27 @@ sealed interface GuestImageOutcome {
  * byte is read.
  */
 object GuestImageInstaller {
+
+    /**
+     * Stamp a first extraction or its interrupted retry. Installed roots must
+     * use the signed staged migration, never an in-place image replacement.
+     * Callers serialize this with other guest writers and migrations.
+     */
+    fun installFresh(
+        targetDir: File,
+        image: GuestImage,
+        openAsset: () -> InputStream,
+        extractor: AssetExtractor = AssetExtractor(),
+    ): Boolean {
+        check(!File(targetDir, GuestImageStamp.FILE_NAME).exists()) {
+            "An installed runtime must use staged migration"
+        }
+        return when (val result = ensure(targetDir, image, openAsset, extractor = extractor)) {
+            is GuestImageOutcome.Extracted -> true
+            is GuestImageOutcome.Failed -> throw result.cause
+            else -> error("Unexpected initial image outcome: $result")
+        }
+    }
 
     fun ensure(
         targetDir: File,

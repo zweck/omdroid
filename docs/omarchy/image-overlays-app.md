@@ -1,5 +1,11 @@
 # Image overlays: the app half
 
+> Historical design/implementation report. The RC3 integration supersedes its
+> installed-guest re-extraction behavior: an existing marker with an unknown or
+> different base requires staged migration; it never permits in-place image
+> extraction. See [the current contract](image-updates-formats.md) and
+> [runtime gating](launch-contract.md#image-delta-updates-and-root-selection).
+
 Branch `feat/image-overlays` (worktree `/home/phil/Development/personal/proot-post-overlay`), cut
 from `origin/main` at `e3ff7e1`. Brief: `~/.hermes/cache/scratch/omdroid-ime/brief-overlays-app.md`,
 plus the parent's amendment (a pre-overlay stamp with a matching `sha256` and no `base=` is adopted,
