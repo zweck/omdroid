@@ -161,38 +161,49 @@ leave the stale file in place.
 
 | Check | Result | Evidence |
 | --- | --- | --- |
-| Host unit tests (`./gradlew :app:test`) | **PASS** | 2216 tests, 0 failures, 4 skipped |
+| Host unit tests (`./gradlew :app:test`) | **PASS** | 2376 test executions across the four flavours, 0 failures, 4 skipped (rebased tree) |
 | Overlay helper host test (`docs/omarchy/tools/net-prep-test.sh`) | **PASS** | 15 checks, `VERDICT: PASS` |
 | APK carries the overlay (`verify-overlay-apk.py`) | **PASS** | 144 packaged files verified; `pacman-mirrorlist`, `bin/omdroid-net-prep.py` and the new `start.sh` are in `assets/guest-overlay/etc/phoshdroid/` |
 | Secret scan (`gitleaks`, full history) | **PASS** | no leaks found over the full history; the CGNAT fixture is gone from the history, not only from the tree |
 | Guest script harnesses (CI job) | **PASS** | 16/16 harnesses, `VERDICT: PASS` |
-| Guest `resolv.conf` after a session start | PENDING | device run blocked, see below |
-| Guest `hosts:` line after a session start | PENDING | same |
-| Every enabled mirror host resolves in the guest | PENDING | same |
-| `pacman -Syy` with no `Could not resolve host` | PENDING | same |
-| Install and remove a package end to end | PENDING | same |
-| Cold start after force-stop, whole check again | PENDING | same |
+| Guest `resolv.conf` after a session start | **PASS** | host marker present; 3 nameservers, the network's own (CGNAT) resolver first, then the public fallbacks; all IPv4; `options timeout:1 attempts:3 edns0` |
+| Guest `hosts:` line after a session start | **PASS** | `hosts: files myhostname dns` |
+| Every enabled mirror host resolves in the guest | **PASS** | all 4 enabled hosts resolve; `getaddrinfo` answers for `example.com` and `mirror.archlinuxarm.org` |
+| `pacman -Syy` with no `Could not resolve host` | **PASS** | sync completed with no unresolved host; 13656 package rows, no duplicate names |
+| Install and remove a package end to end | **PASS** | `pacman -S tree` installed 2.1.0-1, `pacman -R tree` removed it, no resolver error |
+| Cold start after force-stop, whole check again | **PASS** | second cold start at 10:21; `guest-dns-check.sh` printed `VERDICT: PASS` on all 11 checks again |
 
-The device pass was attempted twice on 2026-12-05/06. Both attempts were stopped on
-evidence, so the six rows are PENDING for environmental reasons, not because the fix is
-unproven:
+The device pass took three attempts on 2026-12-05/06. The first two were stopped on evidence,
+which is why the rows above stayed PENDING until the third:
 
-- **Attempt 1 (23:28-23:37).** `install.sh` reported `INSTALL: PASS` for this APK
-  (sha256 `6507af02…`, `lastUpdateTime=2026-12-05 23:28:31`), so the build under test is
-  on the tablet. The cold start did not reach the ready marker: the guest session came up
-  (`hypr/`, `wayland-1`, the plugin index and `omarchy-watch.log` all present) with the
-  watcher looping on `not ready: layers do not fit 2504x2256
-  (background=1252x1128 bar=none …)`, the session exited `exit=0`, and Android reaped the
-  app: `dumpsys activity exit-info com.phoshdroid.app` shows `reason=3 (LOW_MEMORY)` at
-  23:34:28, plus a second one at 23:07:18 before this branch was installed.
-  `MemAvailable` was 361 MB of 11.3 GB. At 23:37 the tablet dropped every adb transport.
-- **Attempt 2 (00:05-00:11).** Reattached over mDNS adb with the app force-stopped and
-  4.6 GB available, the pre-flight gate over `/proc/<pid>/comm` printed `BUSY
-  llama-server` and `BUSY libproot.so` before any session was started: a TTFT variant
-  (`tag=p_t6`) was live in the `com.phoshdroid.tensorfold` guest (`llama-server … --host
+- **Attempt 1 (23:28-23:37), blocked by memory.** `install.sh` reported `INSTALL: PASS` for
+  this APK (sha256 `6507af02…`, `lastUpdateTime=2026-12-05 23:28:31`). The guest session came
+  up (`hypr/`, `wayland-1`, the plugin index and `omarchy-watch.log` all present) but never
+  reached the ready marker, the session exited `exit=0`, and Android reaped the app:
+  `dumpsys activity exit-info com.phoshdroid.app` shows `reason=3 (LOW_MEMORY)` at 23:34:28,
+  plus a second one at 23:07:18 before this branch was installed. `MemAvailable` was 361 MB of
+  11.3 GB. At 23:37 the tablet dropped every adb transport.
+- **Attempt 2 (00:05-00:11), blocked by a live measurement series.** Reattached over mDNS adb
+  with the app force-stopped and 4.6 GB available, the pre-flight gate over `/proc/<pid>/comm`
+  printed `BUSY llama-server` and `BUSY libproot.so` before any session was started: a TTFT
+  variant (`tag=p_t6`) was live in the `com.phoshdroid.tensorfold` guest (`llama-server … --host
   /run/user/1000/ttft-bench.sock`, RSS 3.3 GB, driven from the host by `rc.sh …
-  bench_variant.sh`). The measurement series owns the tablet, so the pass stopped there;
-  no session was started and nothing on the device was changed.
+  bench_variant.sh`). The measurement series owned the tablet, so the pass stopped there; no
+  session was started and nothing on the device was changed.
+- **Attempt 3 (10:15-10:25), clean.** The tablet was quiet (gate over every process name
+  printed nothing, `MemAvailable` 4.8 GB of 11.3 GB) and the app was already installed at
+  `6507af02…`. `am start` came up to `wayland-1` in 6 s; `guest-dns-check.sh` reported
+  `VERDICT: PASS` on all 11 checks; `pacman -S tree` installed 2.1.0-1 and `pacman -R tree`
+  removed it; a second force-stop and cold start at 10:21, then the whole check again,
+  `VERDICT: PASS`. These are the six rows above.
+
+The build under test is the pre-rebase APK `6507af02…`, because `#71` merged after it was
+built. Every file the six rows exercise is byte-identical across that rebase:
+`GuestResolver.kt`, `GuestResolverTest.kt`, `bin/omdroid-net-prep.py` and `pacman-mirrorlist`
+are unchanged, and `start.sh` differs only by `#71`'s IME lines around the unchanged net-prep
+call. A local build from the rebased tree needs the new `guest-update.bin` plus a rebuilt
+`bootstrap.bin` (`:app:verifyOmdroidAssets` refuses the stale pair), so a post-`#71` device
+round has to start from `rootfs/package-omarchy-rootfs.sh` and `rootfs/build-bootstrap.sh`.
 
 The gate is the part worth keeping: **a `ps` snapshot cannot clear a cycling series.**
 `ps -eo pid,etime,cmd | grep -c "[l]lama-server"` reads 0 in the seconds between a series'
@@ -207,8 +218,7 @@ adb -s <serial> shell 'for p in /proc/[0-9]*; do c=$(cat $p/comm 2>/dev/null); \
 
 Log `MemAvailable` from `/proc/meminfo` before the cold start too; 361 MB is what got the
 app reaped, and the low-memory killer is the explanation for a session that never reaches
-the ready marker. Run the block below on a tablet that passes both checks, and replace the
-six PENDING rows with the printed PASS/FAIL lines.
+the ready marker. The block below is exactly what attempt 3 ran.
 
 ```sh
 # The build under test: app-omdroid-debug.apk, 1180066595 bytes,
@@ -228,6 +238,46 @@ flat `apk/debug/app-debug.apk` output that the flavour build does not produce.
 `guest_dns_check.py`) asserts the resolver file, the hosts line, a real lookup,
 every enabled mirror host, `pacman -Syy` and the duplicate-name check, and prints
 one PASS/FAIL line per check.
+
+### 5.1 Separate finding: the ready marker never appears in the mobile UI
+
+Attempt 3 ran on a quiet tablet (gate clean, 4.8 GB free) and the desktop came up —
+`dbus-run-session` → `cage` → `Hyprland` → `quickshell` all live, `wayland-1` present, both
+text-focus sensors loaded — but `omarchy-ready` was never written. The watcher logged the same
+line on ~1225 consecutive ticks, and the same shape had already appeared on attempt 1's boot
+at a different monitor size (2504x2256), with an APK built before `#71` merged:
+
+```
+10:15:23.092 start pid=15395 runtime=/run/user/1000 act=on ui=mobile heartbeat=2.0s legacy=off hot_poll=50ms xevents=on
+10:15:23.676 monitor 1080x2412 scale 2, logical 540x1206, X root 1080x2412, layers background=none bar=none
+10:15:48.559 monitor 1080x2520 scale 2, logical 540x1260, X root 1080x2520, layers background=540x1206 bar=none
+10:21:40.555 not ready: layers do not fit 1080x2520 (background=540x1206 bar=none, need background at least 540x1260 bar width 540)
+```
+
+The full log is committed next to this report as `guest-dns-watch-mobile.log` (1238 lines,
+1228 of them that one message).
+
+`omarchy-watch.py` computes `layers_ok = bg_ok and bar_ok`, with
+`bar_ok = bool(bar) and abs(bar["w"] - lw) <= 1` and `bar = surf.get("omarchy-bar")`. In the
+mobile UI — the watcher's own start line says `ui=mobile` — the bar is `omamobile.bar` and no
+layer named `omarchy-bar` is ever mapped, so `bar_ok` is False for the life of the session and
+`write_marker` is never reached. The background layer failed its own test on the second boot
+(540x1206 at scale 2 against a 1080x2520 monitor, the extra-key bar having taken 108 px since
+the first boot), but that part is what the ordinary resize repair exists for; the bar is the
+part that cannot ever pass.
+
+Impact: the host hands over on `LaunchReadiness.FALLBACK_INSTANCE_AGE_MS` (25 s, capped at
+120 s) instead of on the marker, and the watcher never enters the phase that
+`launch-contract.md` describes as keeping the layers in step with the monitor after the marker
+is written. The session is otherwise usable — every DNS row above was measured inside it.
+
+A second, smaller oddity from the same boot: from the `gx.sh` helper's proot, `hyprctl` cannot
+connect — the instance dir holds only `hyprland.lock` and `hyprland.log`, with no
+`.socket.sock`, and no Hyprland socket appears anywhere under `/run/user/1000`. The watcher
+itself does receive fresh layer data every tick, so the socket exists in the app's own view;
+why the two proot views differ is worth a look before trusting `hyprctl` from the helper.
+Neither oddity comes from this round's DNS change: no file this round touches is involved in
+either, and the DNS checks pass on both boots.
 
 ## 6. Notes and deviations
 
