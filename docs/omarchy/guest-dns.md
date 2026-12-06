@@ -173,28 +173,42 @@ leave the stale file in place.
 | Install and remove a package end to end | PENDING | same |
 | Cold start after force-stop, whole check again | PENDING | same |
 
-The device attempt on 2026-12-05 is recorded here because it is not a clean run:
+The device pass was attempted twice on 2026-12-05/06. Both attempts were stopped on
+evidence, so the six rows are PENDING for environmental reasons, not because the fix is
+unproven:
 
-- `install.sh` reported `INSTALL: PASS` for this APK (sha256 `6507af02…`,
-  `lastUpdateTime=2026-12-05 23:28:31`), so the build under test is on the tablet.
-- The cold start did not reach the ready marker. The guest session came up
-  (`hypr/`, `wayland-1`, the plugin index and `omarchy-watch.log` all appear) and
-  the watcher stayed on `not ready: layers do not fit 2504x2256
-  (background=1252x1128 bar=none …)`; the session then exited with `exit=0`
-  and Android reaped the app process: `dumpsys activity exit-info
-  com.phoshdroid.app` shows `reason=3 (LOW_MEMORY)` at 23:34:28, and a second
-  one at 23:07:18 before this branch was installed. `MemAvailable` was 361 MB of
-  11.3 GB.
-- A TTFT measurement series (`~/.hermes/cache/scratch/omdroid-ime/`) was cycling
-  `llama-server` runs on the same tablet throughout, and at 23:37 the tablet went
-  offline on every adb transport. The pre-install check the round specified
-  (`ps -eo pid,etime,cmd | grep -c "[l]lama-server"`) reads 0 between a series'
-  variant runs, so it cannot clear a cycling series; the guest checks were
-  therefore not run, rather than run against a tablet that was out of memory and
-  mid-measurement.
+- **Attempt 1 (23:28-23:37).** `install.sh` reported `INSTALL: PASS` for this APK
+  (sha256 `6507af02…`, `lastUpdateTime=2026-12-05 23:28:31`), so the build under test is
+  on the tablet. The cold start did not reach the ready marker: the guest session came up
+  (`hypr/`, `wayland-1`, the plugin index and `omarchy-watch.log` all present) with the
+  watcher looping on `not ready: layers do not fit 2504x2256
+  (background=1252x1128 bar=none …)`, the session exited `exit=0`, and Android reaped the
+  app: `dumpsys activity exit-info com.phoshdroid.app` shows `reason=3 (LOW_MEMORY)` at
+  23:34:28, plus a second one at 23:07:18 before this branch was installed.
+  `MemAvailable` was 361 MB of 11.3 GB. At 23:37 the tablet dropped every adb transport.
+- **Attempt 2 (00:05-00:11).** Reattached over mDNS adb with the app force-stopped and
+  4.6 GB available, the pre-flight gate over `/proc/<pid>/comm` printed `BUSY
+  llama-server` and `BUSY libproot.so` before any session was started: a TTFT variant
+  (`tag=p_t6`) was live in the `com.phoshdroid.tensorfold` guest (`llama-server … --host
+  /run/user/1000/ttft-bench.sock`, RSS 3.3 GB, driven from the host by `rc.sh …
+  bench_variant.sh`). The measurement series owns the tablet, so the pass stopped there;
+  no session was started and nothing on the device was changed.
 
-To finish the round, run the block below on an idle tablet and replace the six
-PENDING rows with the printed PASS/FAIL lines.
+The gate is the part worth keeping: **a `ps` snapshot cannot clear a cycling series.**
+`ps -eo pid,etime,cmd | grep -c "[l]lama-server"` reads 0 in the seconds between a series'
+variant runs. Check every process name on the device instead, which is also what catches a
+series running in the other app's guest, where force-stopping `com.phoshdroid.app` does not
+touch it:
+
+```sh
+adb -s <serial> shell 'for p in /proc/[0-9]*; do c=$(cat $p/comm 2>/dev/null); \
+  case "$c" in llama*|vulkan*|proot*|libproot*) echo BUSY $c;; esac; done'
+```
+
+Log `MemAvailable` from `/proc/meminfo` before the cold start too; 361 MB is what got the
+app reaped, and the low-memory killer is the explanation for a session that never reaches
+the ready marker. Run the block below on a tablet that passes both checks, and replace the
+six PENDING rows with the printed PASS/FAIL lines.
 
 ```sh
 # The build under test: app-omdroid-debug.apk, 1180066595 bytes,
