@@ -236,6 +236,33 @@ fi
 
 STATE_DIR="$HOME/.local/state/omdroid"
 mkdir -p "$STATE_DIR"
+
+# Resident engine control (docs/omarchy/llamacpp-backend.md, "Warm engine"). The proxy decides when
+# the engine has been idle and writes engine.release; this script stops llama-server and waits, then
+# relaunches it when the proxy writes engine.want for the next message. The files are the whole
+# interface, so neither side needs a handle on the other process.
+ENGINE_CONTROL="$STATE_DIR/engine"
+ENGINE_PID_FILE="$ENGINE_CONTROL/engine.pid"
+ENGINE_WANT_FILE="$ENGINE_CONTROL/engine.want"
+ENGINE_RELEASE_FILE="$ENGINE_CONTROL/engine.release"
+mkdir -p "$ENGINE_CONTROL"
+rm -f "$ENGINE_PID_FILE" "$ENGINE_WANT_FILE" "$ENGINE_RELEASE_FILE"
+
+# Idle release, in seconds: OMDROID_AI_ENGINE_IDLE_TIMEOUT_S, else ~/.config/omdroid/ai-engine-idle,
+# else 900 (fifteen minutes). 0 keeps the engine resident for the whole session.
+ENGINE_IDLE_TIMEOUT="${OMDROID_AI_ENGINE_IDLE_TIMEOUT_S:-}"
+if [ -z "$ENGINE_IDLE_TIMEOUT" ]; then
+    ENGINE_IDLE_FILE="$HOME/.config/omdroid/ai-engine-idle"
+    if [ -f "$ENGINE_IDLE_FILE" ]; then
+        IFS= read -r ENGINE_IDLE_TIMEOUT < "$ENGINE_IDLE_FILE" || true
+        ENGINE_IDLE_TIMEOUT="${ENGINE_IDLE_TIMEOUT%$'\r'}"
+        ENGINE_IDLE_TIMEOUT="${ENGINE_IDLE_TIMEOUT#"${ENGINE_IDLE_TIMEOUT%%[![:space:]]*}"}"
+        ENGINE_IDLE_TIMEOUT="${ENGINE_IDLE_TIMEOUT%"${ENGINE_IDLE_TIMEOUT##*[![:space:]]}"}"
+    fi
+fi
+case "$ENGINE_IDLE_TIMEOUT" in
+    ""|*[!0-9]*) ENGINE_IDLE_TIMEOUT=900 ;;
+esac
 UI_LOG="$STATE_DIR/ai-ui.log"
 AI_LOG="$STATE_DIR/ai.log"
 
@@ -256,13 +283,21 @@ fi
 # The proxy also listens on a unix socket in the session runtime dir, the only transport a guest
 # client can use on the phone; the TCP listener on 8081 stays for the desktop guest and the app.
 PROXY_SOCKET="${XDG_RUNTIME_DIR:-/run/user/1000}/omdroid-proxy.sock"
-python3 "$PROXY_SCRIPT" --port 8081 --engine "$ENGINE_CLIENT" --unix-socket "$PROXY_SOCKET" \
-    > "$UI_LOG" 2>&1 &
+PROXY_ARGS=(--port 8081 --engine "$ENGINE_CLIENT" --unix-socket "$PROXY_SOCKET")
+if [ "$BACKEND" = "llamacpp" ]; then
+    PROXY_ARGS+=(--engine-control "$ENGINE_CONTROL" --engine-idle-timeout "$ENGINE_IDLE_TIMEOUT")
+fi
+python3 "$PROXY_SCRIPT" "${PROXY_ARGS[@]}" > "$UI_LOG" 2>&1 &
 PROXY_PID=$!
 
 ENGINE_PID=""
 TEE_PID=""
+RELEASE_WATCH_PID=""
 cleanup() {
+    if [ -n "$RELEASE_WATCH_PID" ]; then
+        kill "$RELEASE_WATCH_PID" 2>/dev/null || true
+        wait "$RELEASE_WATCH_PID" 2>/dev/null || true
+    fi
     if [ -n "$ENGINE_PID" ]; then
         kill "$ENGINE_PID" 2>/dev/null || true
         wait "$ENGINE_PID" 2>/dev/null || true
@@ -287,12 +322,40 @@ exec 4> >(tee "$AI_LOG" >&3 3>&-)
 TEE_PID=$!
 exec 3>&-
 
+ENGINE_RC=0
 if [ "$BACKEND" = "llamacpp" ]; then
-    echo "omdroid-ai: llama-server for $MODEL_CHOICE on $ENGINE_DESC, pager pool ${GGML_MOE_POOL:-unset}" >&4
-    (
-        exec 4>&-
-        exec "$LLAMA_BIN" "${LLAMA_ARGS[@]}"
-    ) >&4 2>&1 &
+    echo "omdroid-ai: llama-server for $MODEL_CHOICE on $ENGINE_DESC, pager pool ${GGML_MOE_POOL:-unset}, idle release ${ENGINE_IDLE_TIMEOUT}s" >&4
+    # The engine is resident: started once here, kept across messages and chats, never restarted per
+    # request. It is only stopped when the proxy says it has been idle, and this loop relaunches it
+    # when the next message asks for it. A death nobody asked for is a crash, and ends the session
+    # exactly as before.
+    while :; do
+        rm -f "$ENGINE_WANT_FILE"
+        (
+            exec 4>&-
+            exec "$LLAMA_BIN" "${LLAMA_ARGS[@]}"
+        ) >&4 2>&1 &
+        ENGINE_PID=$!
+        printf '%s\n' "$ENGINE_PID" > "$ENGINE_PID_FILE"
+        (
+            while [ ! -f "$ENGINE_RELEASE_FILE" ]; do sleep 1; done
+            kill -TERM "$ENGINE_PID" 2>/dev/null || true
+        ) &
+        RELEASE_WATCH_PID=$!
+        wait "$ENGINE_PID"
+        ENGINE_RC=$?
+        ENGINE_PID=""
+        rm -f "$ENGINE_PID_FILE"
+        kill "$RELEASE_WATCH_PID" 2>/dev/null || true
+        wait "$RELEASE_WATCH_PID" 2>/dev/null || true
+        RELEASE_WATCH_PID=""
+        [ -f "$ENGINE_RELEASE_FILE" ] || break
+        rm -f "$ENGINE_RELEASE_FILE"
+        echo "omdroid-ai: engine released after ${ENGINE_IDLE_TIMEOUT}s without a message (exit $ENGINE_RC); waiting for the next one" >&4
+        while [ ! -f "$ENGINE_WANT_FILE" ]; do sleep 1; done
+        rm -f "$ENGINE_WANT_FILE"
+        echo "omdroid-ai: a message needs the engine; relaunching llama-server" >&4
+    done
 else
     (
         exec 4>&-
@@ -302,14 +365,14 @@ else
             --host 127.0.0.1 \
             --port 8080
     ) >&4 2>&1 &
+    ENGINE_PID=$!
+    exec 4>&-
+    wait "$ENGINE_PID"
+    ENGINE_RC=$?
+    ENGINE_PID=""
 fi
-ENGINE_PID=$!
 exec 4>&-
-
-wait "$ENGINE_PID"
-rc=$?
-ENGINE_PID=""
-if [ "$BACKEND" = "llamacpp" ] && [ "$rc" -eq 137 ]; then
+if [ "$BACKEND" = "llamacpp" ] && [ "$ENGINE_RC" -eq 137 ]; then
     echo "omdroid-ai: llama-server was killed (SIGKILL), most likely by the low-memory killer: lower pager.pool for this model in models.json or close other apps" >&2
 fi
-exit "$rc"
+exit "$ENGINE_RC"

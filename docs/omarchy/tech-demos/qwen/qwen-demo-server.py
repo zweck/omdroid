@@ -55,6 +55,14 @@ AGENT_DECISION_TIMEOUT_S = 300.0
 AGENT_OUTPUT_MAX_BYTES = 8 * 1024
 AGENT_DECISIONS = ("approve", "deny", "auto")
 AGENT_ROOT_PREFLIGHT_TIMEOUT_S = 5.0
+# The engine behind this proxy is resident: one llama-server, started with the session, kept across
+# messages and chats (docs/omarchy/llamacpp-backend.md, "Warm engine"). These are its lifecycle knobs.
+ENGINE_IDLE_TIMEOUT_S = 900.0
+ENGINE_START_TIMEOUT_S = 300.0
+ENGINE_WARMUP_MAX_TOKENS = 1
+ENGINE_STATE_LOADING = "loading"
+ENGINE_STATE_WARM = "warm"
+ENGINE_STATE_COLD = "cold"
 ROOT_HELPER_HINT = "the guest sudo helper (/etc/phoshdroid/sudo, normally linked at /usr/local/bin/sudo)"
 NOTICE_PROSE_AND_COMMAND = "the model replied with text and a command; nothing was run"
 NOTICE_MULTIPLE_FENCES = "the model replied with multiple fenced blocks; nothing was run"
@@ -197,6 +205,17 @@ def build_system_prompt(user_system, agent_mode=False):
     if base:
         return base + "\n\n" + AGENT_SYSTEM_PROMPT
     return AGENT_SYSTEM_PROMPT
+
+
+def warmup_system_prompt():
+    """The byte-stable prefix every agent turn starts with, prefilled once at startup.
+
+    It must equal the first message `_build_upstream_messages(chat, agent_mode=True)` sends, or the
+    warm-up caches nothing the user's turn can reuse. A per-request change anywhere in front of this
+    string (a timestamp, a session id) throws the whole KV prefix away: measured cold prefill is
+    ~95-110 ms per token, so 200 tokens of system prompt cost ~20 s of TTFT.
+    """
+    return build_system_prompt(None, agent_mode=True)
 
 
 def guess_static_mime(path):
@@ -989,6 +1008,336 @@ def classify_engine_sse_line(line):
     if isinstance(piece, str) and piece:
         return ("token", piece)
     return ("other", None)
+
+
+def engine_timings(line):
+    """The `timings` object llama-server puts on the last SSE frame of a completion, or None.
+
+    `prompt_n` is the tokens it prefilled, `cache_n` the ones it reused from the slot's KV cache
+    (`prompt_n - cache_n` were actually computed). A cached turn shows cache_n close to prompt_n and
+    a TTFT in the hundreds of milliseconds instead of tens of seconds.
+    """
+    if not line.startswith("data:"):
+        return None
+    body = line[5:].strip()
+    if not body or body == "[DONE]":
+        return None
+    try:
+        parsed = json.loads(body)
+    except ValueError:
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    timings = parsed.get("timings")
+    return timings if isinstance(timings, dict) else None
+
+
+def timing_int(timings, *keys):
+    """First integer-valued key in `timings` (llama-server has renamed these across releases)."""
+    for key in keys:
+        value = (timings or {}).get(key)
+        if isinstance(value, bool):
+            continue
+        if isinstance(value, int):
+            return value
+    return None
+
+
+def turn_stats(tokens, ttft_s, tok_per_sec, total_s, timings=None):
+    """One turn's telemetry: TTFT is the number the user feels, cache_n says whether it was warm."""
+    stats = {
+        "tokens": tokens,
+        "ttft_s": ttft_s,
+        "tok_per_sec": tok_per_sec,
+        "total_s": total_s,
+    }
+    prompt_tokens = timing_int(timings, "prompt_n", "prompt_tokens")
+    cached_tokens = timing_int(timings, "cache_n", "cached_tokens")
+    if prompt_tokens is not None:
+        stats["prompt_tokens"] = prompt_tokens
+    if cached_tokens is not None:
+        stats["cached_tokens"] = cached_tokens
+    print(
+        "demo: turn ttft=%ss prompt=%s cached=%s tokens=%s tok/s=%s"
+        % (ttft_s, prompt_tokens, cached_tokens, tokens, tok_per_sec),
+        flush=True,
+    )
+    return stats
+
+
+class EngineState:
+    """Where the engine behind this proxy is: loading, warm, or cold.
+
+    The session script (`/etc/phoshdroid/ai/omdroid-ai.sh`) owns the process; this object is the only
+    thing that knows whether it is worth keeping. Three control files in `control_dir` carry the
+    decisions, so neither side needs the other's pid or library:
+
+      engine.release  written here when the engine has been idle for `idle_timeout_s`; the script
+                      stops llama-server and hands ~4.5 GB back to Android
+      engine.want     written here when a request needs a cold engine; the script relaunches it
+      engine.pid      written by the script, informational (the UI shows the process it talks to)
+
+    A start is a warm state only after the prefix warm-up has been sent (`warm_up`), so the first
+    real message already finds the system prompt in the KV cache instead of prefilling it cold.
+    """
+
+    def __init__(
+        self,
+        engine,
+        control_dir,
+        idle_timeout_s=ENGINE_IDLE_TIMEOUT_S,
+        start_timeout_s=ENGINE_START_TIMEOUT_S,
+        log=print,
+    ):
+        self.engine = engine
+        self.control_dir = control_dir
+        self.idle_timeout_s = float(idle_timeout_s)
+        self.start_timeout_s = float(start_timeout_s)
+        self.log = log
+        self.state = ENGINE_STATE_LOADING
+        self.model = None
+        self.detail = "waiting for the engine"
+        self.last_request_at = time.monotonic()
+        self.last_turn = {}
+        self.streams = 0
+        self.warmup_ttft_s = None
+        self.warmup_prompt_tokens = None
+        self._lock = threading.RLock()
+        self._ready_lock = threading.Lock()
+        self._stop = threading.Event()
+
+    # -- control files -------------------------------------------------------------------------
+    def _path(self, name):
+        return os.path.join(self.control_dir, name)
+
+    def want_path(self):
+        return self._path("engine.want")
+
+    def release_path(self):
+        return self._path("engine.release")
+
+    def pid_path(self):
+        return self._path("engine.pid")
+
+    def _write_marker(self, path):
+        try:
+            os.makedirs(self.control_dir, exist_ok=True)
+            with open(path, "w") as fh:
+                fh.write("%d\n" % int(time.time()))
+        except OSError as error:
+            self.log("demo: could not write engine control file %s: %s" % (path, error))
+
+    def _read_pid(self):
+        try:
+            with open(self.pid_path()) as fh:
+                return int(fh.read().strip() or "0") or None
+        except (OSError, ValueError):
+            return None
+
+    # -- state ---------------------------------------------------------------------------------
+    def _set_state(self, state, detail):
+        with self._lock:
+            if self.state != state:
+                self.log("demo: engine %s -> %s (%s)" % (self.state, state, detail))
+            self.state = state
+            self.detail = detail
+
+    def snapshot(self):
+        with self._lock:
+            return {
+                "state": self.state,
+                "detail": self.detail,
+                "model": self.model,
+                "idle_timeout_s": self.idle_timeout_s,
+                "idle_for_s": round(time.monotonic() - self.last_request_at, 1),
+                "warmup_ttft_s": self.warmup_ttft_s,
+                "warmup_prompt_tokens": self.warmup_prompt_tokens,
+                "last_turn": dict(self.last_turn),
+                "pid": self._read_pid(),
+            }
+
+    def note_request(self):
+        """Count one chat request as activity: the idle clock restarts here."""
+        self.last_request_at = time.monotonic()
+
+    def note_turn(self, stats):
+        """Record one finished turn's TTFT (and cache numbers) as the engine's last known work."""
+        with self._lock:
+            self.last_turn = dict(stats or {})
+            self.streams = max(0, self.streams - 1)
+        self.note_request()
+
+    def begin_stream(self):
+        """A turn is being generated: the engine must not be released under it, however slow it is."""
+        with self._lock:
+            self.streams += 1
+            self.last_request_at = time.monotonic()
+
+    def should_release(self, now=None):
+        """True when the engine has been warm and unused for the whole idle timeout."""
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            busy = self.streams > 0
+        return (
+            self.control_dir is not None
+            and self.idle_timeout_s > 0
+            and not busy
+            and self.state == ENGINE_STATE_WARM
+            and now - self.last_request_at >= self.idle_timeout_s
+        )
+
+    def release(self):
+        """Ask the session to stop the engine; the proxy keeps serving and marks itself cold."""
+        with self._lock:
+            if self.state != ENGINE_STATE_WARM:
+                return False
+            detail = "released after %ds without a message" % int(self.idle_timeout_s)
+            pid = self._read_pid()
+            # The marker first: the state is what /api/status reports, and it must not say cold
+            # before the session has been told to stop the engine.
+            self._write_marker(self.release_path())
+            self.state = ENGINE_STATE_COLD
+            self.detail = detail
+        self.log(
+            "demo: engine idle for %ds, releasing it (pid %s): the next message reloads the model"
+            % (int(self.idle_timeout_s), pid or "unknown")
+        )
+        return True
+
+    # -- engine probes -------------------------------------------------------------------------
+    def engine_models(self, timeout=1.5):
+        """The ids from the engine's /v1/models, or None when it is not answering."""
+        try:
+            with open_engine(self.engine, "/v1/models", timeout=timeout) as resp:
+                models = json.loads(resp.read())
+        except urllib.error.HTTPError as error:
+            error.close()
+            return None
+        except Exception:
+            return None
+        data = models.get("data") if isinstance(models, dict) else None
+        if not isinstance(data, list):
+            return None
+        return [m.get("id") for m in data if isinstance(m, dict)]
+
+    def _wait_for_engine(self, deadline):
+        while time.monotonic() < deadline and not self._stop.is_set():
+            ids = self.engine_models()
+            if ids is not None:
+                if ids and self.model != ids[0]:
+                    self.model = ids[0]
+                return True
+            time.sleep(0.2)
+        return False
+
+    def ensure_ready(self):
+        """Make the engine answer, relaunching a cold one, then return True; False on timeout.
+
+        A warm engine is confirmed with one cheap /v1/models probe: Android can kill llama-server
+        between two messages, and reporting warm for an engine that is gone turns a 400 ms turn into
+        a stream of errors. Over the unix socket the probe is one round trip.
+        """
+        with self._ready_lock:
+            ids = self.engine_models()
+            if ids is not None:
+                if self.state != ENGINE_STATE_WARM:
+                    self._set_state(ENGINE_STATE_WARM, "engine answers")
+                self.note_request()
+                return True
+            if self.state == ENGINE_STATE_COLD:
+                self.log("demo: engine is cold; asking the session to relaunch llama-server")
+                self._write_marker(self.want_path())
+            elif self.state == ENGINE_STATE_WARM:
+                self._set_state(ENGINE_STATE_LOADING, "the engine stopped answering")
+            self._set_state(ENGINE_STATE_LOADING, "waiting for the engine to load the model")
+            if self._wait_for_engine(time.monotonic() + self.start_timeout_s):
+                self._set_state(ENGINE_STATE_WARM, "engine answers")
+                self.note_request()
+                return True
+            self._set_state(
+                ENGINE_STATE_COLD if self.control_dir else ENGINE_STATE_LOADING,
+                "engine did not answer within %ds" % int(self.start_timeout_s),
+            )
+            return False
+
+    # -- warm-up -------------------------------------------------------------------------------
+    def warm_up(self):
+        """Prefill the stable system prefix once, so the first real message hits the KV cache."""
+        if not self._wait_for_engine(time.monotonic() + self.start_timeout_s):
+            self._set_state(ENGINE_STATE_LOADING, "engine did not answer")
+            return False
+        prefix = warmup_system_prompt()
+        payload = {
+            "model": self.model or DEFAULT_MODEL,
+            "messages": [
+                {"role": "system", "content": prefix},
+                {"role": "user", "content": "Warm the prompt cache."},
+            ],
+            "max_tokens": ENGINE_WARMUP_MAX_TOKENS,
+            "temperature": 0,
+            "stream": True,
+            "cache_prompt": True,
+        }
+        started = time.monotonic()
+        first_token = None
+        error = None
+        try:
+            with open_engine(
+                self.engine,
+                "/v1/chat/completions",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"content-type": "application/json", "accept": "text/event-stream"},
+                timeout=max(30.0, self.start_timeout_s),
+            ) as resp:
+                for raw in resp:
+                    line = raw.decode("utf-8", "replace").rstrip("\r\n")
+                    timings = engine_timings(line)
+                    if timings:
+                        self.warmup_prompt_tokens = timing_int(timings, "prompt_n", "prompt_tokens")
+                    kind, value = classify_engine_sse_line(line)
+                    if kind == "error":
+                        error = value
+                        break
+                    # TTFT is the first token; the loop keeps reading only for the final frame's
+                    # timings (max_tokens is 1, so this is one more frame, not a generation).
+                    if kind == "token" and first_token is None:
+                        first_token = time.monotonic()
+                    if kind == "done":
+                        break
+        except Exception as failure:
+            error = str(failure)
+        if first_token is not None:
+            self.warmup_ttft_s = round(first_token - started, 2)
+        self.note_request()
+        self._set_state(ENGINE_STATE_WARM, "warm-up finished")
+        if error:
+            self.log("demo: warm-up failed (%s); the first message pays the cold prefill" % error)
+        else:
+            self.log(
+                "demo: warm-up %sms, prompt %s tokens (%d chars of system prompt): the first message starts warm"
+                % (
+                    int((self.warmup_ttft_s or 0) * 1000),
+                    self.warmup_prompt_tokens if self.warmup_prompt_tokens is not None else "?",
+                    len(prefix),
+                )
+            )
+        return True
+
+    # -- threads -------------------------------------------------------------------------------
+    def _idle_loop(self):
+        interval = min(5.0, max(0.05, self.idle_timeout_s / 4.0)) if self.idle_timeout_s > 0 else 5.0
+        while not self._stop.wait(interval):
+            if self.should_release():
+                self.release()
+
+    def start(self, warmup=True):
+        if warmup:
+            threading.Thread(target=self.warm_up, name="engine-warmup", daemon=True).start()
+        threading.Thread(target=self._idle_loop, name="engine-idle", daemon=True).start()
+        return self
+
+    def stop(self):
+        self._stop.set()
 
 
 class _UnixHTTPConnection(http.client.HTTPConnection):
@@ -4446,6 +4795,7 @@ class Handler(BaseHTTPRequestHandler):
     agent_decision_timeout_s = AGENT_DECISION_TIMEOUT_S
     agent_output_max_bytes = AGENT_OUTPUT_MAX_BYTES
     agent_sudo_path = None  # defaults to the first executable sudo on PATH
+    engine_state = None  # an EngineState for a llama.cpp session; None keeps the old behaviour
 
     def log_message(self, fmt, *args):  # keep the guest log readable
         print("demo: " + (fmt % args), flush=True)
@@ -4457,6 +4807,31 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("content-length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def _engine_ready(self):
+        """True when a chat request may go to the engine; a cold engine is relaunched first."""
+        state = self.engine_state
+        if state is None:
+            return True
+        return state.ensure_ready()
+
+    def _engine_unavailable(self, chat_id=None):
+        state = self.engine_state
+        body = {
+            "error": "the engine is not answering",
+            "detail": (state.snapshot().get("detail") if state is not None else None),
+        }
+        if chat_id:
+            body["chat_id"] = chat_id
+        self._json(503, body)
+
+    def _note_engine_request(self):
+        if self.engine_state is not None:
+            self.engine_state.note_request()
+
+    def _note_turn(self, stats):
+        if self.engine_state is not None:
+            self.engine_state.note_turn(stats)
 
     def _read_json_body(self):
         raw_len = self.headers.get("content-length")
@@ -4520,8 +4895,9 @@ class Handler(BaseHTTPRequestHandler):
         return msgs
 
     def _open_upstream_stream(self, payload):
+        self._note_engine_request()
         data = json.dumps(payload).encode("utf-8")
-        return open_engine(
+        upstream = open_engine(
             self.engine,
             "/v1/chat/completions",
             data=data,
@@ -4531,6 +4907,9 @@ class Handler(BaseHTTPRequestHandler):
             },
             timeout=600,
         )
+        if self.engine_state is not None:
+            self.engine_state.begin_stream()
+        return upstream
 
     def _client_disconnected(self, run):
         if run.cancel_event.is_set():
@@ -4611,6 +4990,7 @@ class Handler(BaseHTTPRequestHandler):
         answer_parts = []
         aborted = False
         stream_error = None
+        last_timings = None
 
         run.set_upstream(upstream)
         try:
@@ -4620,6 +5000,9 @@ class Handler(BaseHTTPRequestHandler):
                         aborted = True
                         break
                     line = raw.decode("utf-8", "replace").rstrip("\r\n")
+                    timings = engine_timings(line)
+                    if timings:
+                        last_timings = timings
                     kind, piece = classify_engine_sse_line(line)
                     if kind == "error":
                         stream_error = piece
@@ -4655,12 +5038,8 @@ class Handler(BaseHTTPRequestHandler):
         ttft_s = round(first_tok - t0, 2) if first_tok is not None else None
         decode_s = (now_t - first_tok) if first_tok is not None else 0.0
         tok_per_sec = round(tokens / max(decode_s, 0.001), 1) if tokens > 0 else 0.0
-        stats = {
-            "tokens": tokens,
-            "ttft_s": ttft_s,
-            "tok_per_sec": tok_per_sec,
-            "total_s": total_s,
-        }
+        stats = turn_stats(tokens, ttft_s, tok_per_sec, total_s, last_timings)
+        self._note_turn(stats)
         return "".join(answer_parts), stats, aborted, stream_error
 
     def _stream_agent_loop(self, chat):
@@ -4669,6 +5048,10 @@ class Handler(BaseHTTPRequestHandler):
         cmd_timeout = float(self.agent_command_timeout_s)
         decision_timeout = float(self.agent_decision_timeout_s)
         max_out_bytes = int(self.agent_output_max_bytes)
+
+        if not self._engine_ready():
+            self._engine_unavailable(chat_id)
+            return
 
         run = self.agent_coordinator.start_run(chat_id)
         headers_sent = False
@@ -4685,6 +5068,9 @@ class Handler(BaseHTTPRequestHandler):
                     "max_tokens": cur_chat["max_tokens"],
                     "temperature": cur_chat["temperature"],
                     "stream": True,
+                    # Reuse the slot's KV prefix every turn: the system prompt and the turns before
+                    # this one are byte-identical, so llama-server only prefills the new message.
+                    "cache_prompt": True,
                 }
                 if cur_chat.get("seed") is not None:
                     payload["seed"] = cur_chat["seed"]
@@ -5174,6 +5560,9 @@ class Handler(BaseHTTPRequestHandler):
             self.agent_coordinator.finish_run(run.run_id)
 
     def _stream_engine(self, payload, chat_id=None):
+        if not self._engine_ready():
+            self._engine_unavailable(chat_id)
+            return
         try:
             upstream = self._open_upstream_stream(payload)
         except urllib.error.HTTPError as error:
@@ -5207,6 +5596,7 @@ class Handler(BaseHTTPRequestHandler):
         answer_parts = []
         aborted = False
         engine_error = None
+        last_timings = None
 
         try:
             with upstream as response:
@@ -5214,6 +5604,9 @@ class Handler(BaseHTTPRequestHandler):
                     line = raw.decode("utf-8", "replace").rstrip("\r\n")
                     if not line:
                         continue
+                    timings = engine_timings(line)
+                    if timings:
+                        last_timings = timings
                     kind, value = classify_engine_sse_line(line)
                     if kind == "error":
                         # The web UI renders {"type": "error"} events and drops an OpenAI error
@@ -5259,12 +5652,8 @@ class Handler(BaseHTTPRequestHandler):
         ttft_s = round(first_tok - t0, 2) if first_tok is not None else None
         decode_s = (now_t - first_tok) if first_tok is not None else 0.0
         tok_per_sec = round(tokens / max(decode_s, 0.001), 1) if tokens > 0 else 0.0
-        stats = {
-            "tokens": tokens,
-            "ttft_s": ttft_s,
-            "tok_per_sec": tok_per_sec,
-            "total_s": total_s,
-        }
+        stats = turn_stats(tokens, ttft_s, tok_per_sec, total_s, last_timings)
+        self._note_turn(stats)
         answer = "".join(answer_parts)
 
         if chat_id and (answer or not aborted):
@@ -5384,10 +5773,44 @@ class Handler(BaseHTTPRequestHandler):
 
     def _handle_api_get(self, path):
         if path == "/api/status":
+            state = self.engine_state
+            if state is not None:
+                snap = state.snapshot()
+                if snap["state"] == ENGINE_STATE_COLD:
+                    # The engine was released to give its memory back; the proxy is up and the next
+                    # message relaunches it, so the app may show the chat (it reads engine_state).
+                    self._json(200, {
+                        "model": snap.get("model"),
+                        "engine_state": snap["state"],
+                        "detail": snap.get("detail"),
+                        "idle_timeout_s": snap.get("idle_timeout_s"),
+                        "warmup_ttft_s": snap.get("warmup_ttft_s"),
+                        "last_turn": snap.get("last_turn"),
+                    })
+                    return
+                if snap["state"] == ENGINE_STATE_LOADING:
+                    # Readiness stays 503 until the prefix warm-up has run: the app's own progress
+                    # UI covers the load, and the first message never pays the cold prefill.
+                    self._json(503, {
+                        "error": "engine loading",
+                        "engine_state": snap["state"],
+                        "detail": snap.get("detail"),
+                    })
+                    return
             try:
                 models = self._engine("/v1/models", timeout=10)
                 ids = [m.get("id") for m in models.get("data", [])]
-                self._json(200, {"model": ids[0] if ids else None})
+                body = {"model": ids[0] if ids else None}
+                if state is not None:
+                    snap = state.snapshot()
+                    body.update({
+                        "engine_state": snap["state"],
+                        "detail": snap.get("detail"),
+                        "idle_timeout_s": snap.get("idle_timeout_s"),
+                        "warmup_ttft_s": snap.get("warmup_ttft_s"),
+                        "last_turn": snap.get("last_turn"),
+                    })
+                self._json(200, body)
             except Exception as error:
                 self._json(503, {"error": str(error)})
         elif path == "/api/models":
@@ -5406,13 +5829,22 @@ class Handler(BaseHTTPRequestHandler):
                         context_length = ctx
             except Exception:
                 pass
-            self._json(200, {
+            state = self.engine_state
+            body = {
                 "models": catalogue,
                 "active_model": active_model,
                 "configured_path": read_configured_model_path(),
                 "context_length": context_length,
                 "engine_up": engine_up,
-            })
+            }
+            if state is not None:
+                snap = state.snapshot()
+                body["engine_state"] = snap["state"]
+                body["engine_detail"] = snap.get("detail")
+                body["warmup_ttft_s"] = snap.get("warmup_ttft_s")
+                body["idle_timeout_s"] = snap.get("idle_timeout_s")
+                body["last_turn"] = snap.get("last_turn")
+            self._json(200, body)
         elif path == "/api/prefs":
             self._json(200, self.prefs.get())
         elif path == "/api/chats":
@@ -5520,6 +5952,7 @@ class Handler(BaseHTTPRequestHandler):
                 "max_tokens": chat["max_tokens"],
                 "temperature": chat["temperature"],
                 "stream": True,
+                "cache_prompt": True,
             }
             if chat.get("seed") is not None:
                 payload["seed"] = chat["seed"]
@@ -5543,10 +5976,14 @@ class Handler(BaseHTTPRequestHandler):
                     "messages": msgs,
                     "max_tokens": parse_max_tokens(body.get("max_tokens")),
                     "temperature": parse_temperature(body.get("temperature")),
+                    "cache_prompt": True,
                 }
                 seed = parse_seed(body.get("seed"))
                 if seed is not None:
                     payload["seed"] = seed
+                if not self._engine_ready():
+                    self._engine_unavailable()
+                    return
                 reply = self._engine("/v1/chat/completions", payload)
                 choice = (reply.get("choices") or [{}])[0]
                 answer = (choice.get("message") or {}).get("content", "")
@@ -5619,8 +6056,28 @@ def main():
     ap.add_argument("--port", type=int, default=8081)
     ap.add_argument("--unix-socket", default="", help="also serve the UI on this AF_UNIX path")
     ap.add_argument("--engine", default="http://127.0.0.1:8080")
+    ap.add_argument(
+        "--engine-control",
+        default="",
+        help="directory where omdroid-ai.sh and this proxy hand engine start/stop requests to each other",
+    )
+    ap.add_argument(
+        "--engine-idle-timeout",
+        type=float,
+        default=ENGINE_IDLE_TIMEOUT_S,
+        help="seconds without a chat before the engine is released to give its memory back (0: keep it)",
+    )
+    ap.add_argument("--no-engine-warmup", action="store_true", help="do not prefill the system prefix at startup")
     args = ap.parse_args()
     Handler.engine = args.engine if engine_unix_path(args.engine) is not None else args.engine.rstrip("/")
+    if args.engine_control:
+        state = EngineState(Handler.engine, args.engine_control, idle_timeout_s=args.engine_idle_timeout)
+        Handler.engine_state = state
+        print(
+            "demo: engine control %s, idle release %gs" % (args.engine_control, args.engine_idle_timeout),
+            flush=True,
+        )
+        state.start(warmup=not args.no_engine_warmup)
     srv = ThreadingHTTPServer((args.host, args.port), Handler)
     print("demo: serving on http://%s:%d (engine %s)" % (args.host, args.port, Handler.engine), flush=True)
     unix_srv = None
