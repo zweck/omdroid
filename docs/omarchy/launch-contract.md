@@ -1116,8 +1116,10 @@ same mutation gate used by model downloads and reset.
   `--host 127.0.0.1 --port <n>`). The proxy also listens on `$XDG_RUNTIME_DIR/omdroid-proxy.sock` (default
   `/run/user/1000/omdroid-proxy.sock`) because loopback TCP to a guest listener hangs on the phone
   ([llamacpp-unix-socket.md](llamacpp-unix-socket.md)).
-- Readiness for this backend is the proxy's `GET http://127.0.0.1:8081/api/status == 200` (bounded at 300 s): the
-  proxy reports 200 only when the engine's `/v1/models` answers over the socket, and the app cannot poll a unix socket
-  with `HttpURLConnection`. The proxy on 8081 is probed as before.
+- Readiness for this backend is the proxy's `GET http://127.0.0.1:8081/api/status == 200` (bounded at 300 s); the app
+  cannot poll a unix socket with `HttpURLConnection`, so the proxy is the engine signal. It answers 200 when the
+  engine's `/v1/models` does **and** the prefix warm-up has finished, 503 while the model loads, and 200 with
+  `engine_state: cold` after the idle release described in `docs/omarchy/llamacpp-backend.md` ("Warm engine") — the
+  chat is usable then, and the next message relaunches the engine. The proxy on 8081 is probed as before.
 - The format is pinned by `docs/omarchy/tools/fixtures/ai-engine.golden`, rendered by `LlamaServerLaunchTest` and
   consumed by `test_llamacpp_backend.py`.

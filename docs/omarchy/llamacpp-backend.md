@@ -126,6 +126,49 @@ Built by `LlamaServerLaunch.build`. The real binary accepted every flag under qe
 | `-t N` | handheld max 4, docked (external display, `DockStatusReader`) max 6. Fast cores have `cpu_capacity` ≥ half the fastest. All fast or unreadable: `min(cap, cores − 2)`, no pinning. Mixed: `min(cap, fast)` pinned with `-C <mask> --cpu-strict 1` |
 | env `GGML_MOE_PAGER=1`, `POOL`, `BIAS`, `READERS`, `OVERLAP` | the pager knobs from the catalogue. `BIAS` is lossy: it reroutes toward resident experts |
 
+## Warm engine
+
+The engine is resident, not per request. `omdroid-ai.sh` starts one `llama-server` with the session and keeps it
+across messages and conversations; the proxy never launches or restarts it. What a turn costs is decided by the
+**prompt prefix**, measured on a Galaxy Z Fold (`Qwen4-35B-A3B`, `IQ2_XXS`, pager on):
+
+| request | prompt tokens | cached | TTFT |
+|---|---|---|---|
+| cold, first after model load | 201 | 0 | 29,513 ms |
+| warm, same prompt | 201 | 197 | 433 ms |
+| warm, again | 201 | 197 | 402 ms |
+| control, `cache_prompt: false` | 201 | 0 | 18,846 ms |
+
+Cold prefill is flat at ~95-110 ms per token, so 200 tokens of system prompt cost ~20 s of TTFT. Three rules follow,
+each enforced by code and a test:
+
+1. **The prefix is byte-stable per conversation.** The first message is `build_system_prompt(chat.system, agent_mode)`;
+   nothing per-request (timestamp, session id, model name in prose) may precede the messages list. The proxy's second
+   turn in a chat must extend the first turn's message list exactly, or the cache is thrown away.
+2. **Every chat request carries `cache_prompt: true`** (`/api/chat`, `/api/chat/stream`, and each agent step). The proxy
+   sends `cache_prompt: false` nowhere.
+3. **The prefix is warmed once at startup.** After the engine answers `/v1/models`, the proxy sends one throwaway
+   completion (`max_tokens: 1`, `stream: true`, `cache_prompt: true`) whose system message is exactly
+   `warmup_system_prompt()`, and logs the cold TTFT it measures. The first real message then hits the cache.
+   `/api/status` stays 503 until that warm-up has finished, so the app's own progress card covers it, not the user.
+
+**Idle release.** A 4.5 GiB resident engine is not free, so after `ENGINE_IDLE_TIMEOUT_S` without a chat (default
+900 s = fifteen minutes) the proxy releases it: it writes `engine.release` into `~/.local/state/omdroid/engine/`, the
+script stops `llama-server` (its release watcher polls the file once a second) and waits. The proxy keeps serving the
+UI and reports `engine_state: cold`; the next message writes `engine.want`, which makes the script relaunch the engine
+with the same argv, and the request waits for it (bounded at 300 s). Configure the timeout with
+`OMDROID_AI_ENGINE_IDLE_TIMEOUT_S` or one number in `~/.config/omdroid/ai-engine-idle`; `0` keeps the engine resident
+for the whole session. A death nobody asked for (no release file) is a crash and ends the session exactly as before,
+SIGKILL hint included.
+
+**What the user sees.** The chat header polls `/api/models` and says `Loading model…`, `Warm · <model>`, or
+`Cold · first reply takes ~30 s`; the last one is the honest warning that the reload happens on send, not a stuck chat.
+
+**Telemetry.** Every turn's `stats` (persisted with the assistant message) carry `ttft_s`, `tok_per_sec`, and — when the
+engine reports its `timings` frame — `prompt_tokens` and `cached_tokens` (`prompt_n`, `cache_n`). One line per turn goes
+to `ai-ui.log`: `demo: turn ttft=0.43s prompt=201 cached=197 tokens=12 tok/s=9.1`. A regression that loses the cache
+shows as `cached` collapsing to 0 next to a 20-30 s TTFT.
+
 ## Page-size guard
 
 `MP_PG = 4096` is a constant in the pager (`moe-pager-tv.inc:31`): it overlays experts with `mmap(MAP_FIXED)` at 4 KiB
