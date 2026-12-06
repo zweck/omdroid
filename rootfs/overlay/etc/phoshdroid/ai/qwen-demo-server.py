@@ -5598,6 +5598,7 @@ class Handler(BaseHTTPRequestHandler):
         aborted = False
         engine_error = None
         last_timings = None
+        deferred_done = None
 
         try:
             with upstream as response:
@@ -5622,6 +5623,12 @@ class Handler(BaseHTTPRequestHandler):
                         except (BrokenPipeError, ConnectionResetError, OSError):
                             aborted = True
                         break
+                    if kind == "done":
+                        # Held until the turn is persisted below: a client that reads the chat the
+                        # instant the stream ends must find the assistant message there, and this
+                        # line is the client's only signal that the stream is over.
+                        deferred_done = line
+                        continue
                     piece = value if kind == "token" else ""
                     try:
                         self.wfile.write((line + "\n\n").encode("utf-8"))
@@ -5668,6 +5675,13 @@ class Handler(BaseHTTPRequestHandler):
                 )
             except Exception as error:
                 print("demo: failed to persist assistant message: %s" % error, flush=True)
+
+        if deferred_done is not None:
+            try:
+                self.wfile.write((deferred_done + "\n\n").encode("utf-8"))
+                self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                aborted = True
 
         if aborted:
             print("demo: client disconnected mid-stream after %d chunks" % tokens, flush=True)
