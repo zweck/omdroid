@@ -547,6 +547,11 @@ textarea:focus-visible {
   background: var(--accent);
 }
 
+/* The engine was released after an idle period: the next message reloads the model. */
+.status-dot--cold {
+  background: #F59E0B;
+}
+
 .topbar__controls {
   display: flex;
   align-items: center;

@@ -10,6 +10,7 @@ import {
   type ChatRecord,
   type ChatSettings,
   type ChatSummary,
+  type EngineState,
   type ModelsResponse,
   type StreamChatRequest,
   type ToolCardState,
@@ -169,6 +170,7 @@ export const App: React.FC = () => {
   const [modelsData, setModelsData] = useState<ModelsResponse | null>(null);
   const [engineModel, setEngineModel] = useState<string | null>(null);
   const [engineOnline, setEngineOnline] = useState<boolean>(false);
+  const [engineState, setEngineState] = useState<EngineState>('loading');
   const [selectedModel, setSelectedModel] = useState<string>('');
 
   const [agentMode, setAgentMode] = useState<boolean>(false);
@@ -241,7 +243,8 @@ export const App: React.FC = () => {
     if (modelsRes.status === 'fulfilled') {
       const m = modelsRes.value;
       setModelsData(m);
-      setEngineOnline(Boolean(m.engine_up));
+      setEngineOnline(Boolean(m.engine_up) || m.engine_state === 'cold');
+      setEngineState(m.engine_state ?? (m.engine_up ? 'warm' : 'offline'));
       if (m.active_model) {
         setEngineModel(m.active_model);
       }
@@ -252,12 +255,17 @@ export const App: React.FC = () => {
       });
     }
     if (statusRes.status === 'fulfilled') {
+      // A cold engine still answers /api/status 200: the chat is usable, the next message reloads it.
       setEngineOnline(true);
+      if (statusRes.value.engine_state) {
+        setEngineState(statusRes.value.engine_state);
+      }
       if (statusRes.value.model) {
         setEngineModel(statusRes.value.model);
       }
     } else if (modelsRes.status !== 'fulfilled') {
       setEngineOnline(false);
+      setEngineState('offline');
     }
   }, []);
 
@@ -282,14 +290,15 @@ export const App: React.FC = () => {
     };
   }, [loadChatById, refreshStatusAndModels]);
 
-  // Periodically check status when offline so UI recovers once engine finishes starting.
+  // Poll while the engine is loading or cold, and slowly while warm: the proxy releases an idle
+  // engine after fifteen minutes and the status line has to follow it.
   useEffect(() => {
-    if (engineOnline) return;
+    const period = engineState === 'warm' ? 30000 : 4000;
     const timer = window.setInterval(() => {
       void refreshStatusAndModels();
-    }, 5000);
+    }, period);
     return () => window.clearInterval(timer);
-  }, [engineOnline, refreshStatusAndModels]);
+  }, [engineState, refreshStatusAndModels]);
 
   const stopOngoingStream = useCallback(async () => {
     abortedByUserRef.current = true;
@@ -843,7 +852,7 @@ export const App: React.FC = () => {
               isStreaming={isStreaming}
               modelsData={modelsData}
               engineModel={engineModel}
-              engineOnline={engineOnline}
+              engineState={engineState}
               selectedModel={selectedModel}
               onToggleSidebar={handleToggleSidebar}
               onSelectModel={(id) => void handleSelectModel(id)}

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Copy, Download, FileJson, FileText, PanelLeft, SlidersHorizontal } from 'lucide-react';
-import type { ModelsResponse } from '../lib/types.ts';
+import type { EngineState, ModelsResponse } from '../lib/types.ts';
 
 interface HeaderBarProps {
   chatTitle: string;
@@ -9,7 +9,7 @@ interface HeaderBarProps {
   isStreaming: boolean;
   modelsData: ModelsResponse | null;
   engineModel: string | null;
-  engineOnline: boolean;
+  engineState: EngineState;
   selectedModel: string;
   onToggleSidebar: () => void;
   onSelectModel: (modelId: string) => void;
@@ -27,7 +27,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   isStreaming,
   modelsData,
   engineModel,
-  engineOnline,
+  engineState,
   selectedModel,
   onToggleSidebar,
   onSelectModel,
@@ -77,11 +77,25 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   const extraActive =
     activeEngineModel && !knownIds.has(activeEngineModel) ? activeEngineModel : null;
 
-  const statusText = engineOnline
-    ? activeEngineModel
-      ? `Ready · ${activeEngineModel}`
-      : 'Engine ready'
-    : 'Engine offline';
+  // The engine is resident for the session, so the honest states are: the model is loading, its
+  // prefix cache is warm, or it was released after an idle period and the next message reloads it
+  // (a cold prefill measured ~30 s on the device, a warm one ~0.4 s).
+  const statusText =
+    engineState === 'warm'
+      ? activeEngineModel
+        ? `Warm · ${activeEngineModel}`
+        : 'Warm'
+      : engineState === 'loading'
+        ? 'Loading model…'
+        : engineState === 'cold'
+          ? 'Cold · first reply takes ~30 s'
+          : 'Engine offline';
+  const dotClass =
+    engineState === 'warm'
+      ? 'status-dot--on'
+      : engineState === 'cold'
+        ? 'status-dot--cold'
+        : 'status-dot--off';
 
   return (
     <header className="topbar">
@@ -99,7 +113,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           <h1 className="topbar__title">{chatTitle || 'Omdroid Agent'}</h1>
           <div className="topbar__status">
             <span
-              className={`status-dot${engineOnline ? ' status-dot--on' : ' status-dot--off'}`}
+              className={`status-dot ${dotClass}`}
               aria-hidden="true"
             />
             <span>{statusText}</span>

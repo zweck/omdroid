@@ -112,16 +112,27 @@ export interface ModelCatalogueItem {
   installed: boolean;
 }
 
+/** Where the engine is: loading the model, warm (prefix cached), cold (released after idle), or gone. */
+export type EngineState = 'loading' | 'warm' | 'cold' | 'offline';
+
 export interface ModelsResponse {
   models: ModelCatalogueItem[];
   active_model: string | null;
   configured_path: string | null;
   context_length: number | null;
   engine_up: boolean;
+  engine_state?: EngineState;
+  engine_detail?: string | null;
+  warmup_ttft_s?: number | null;
+  idle_timeout_s?: number | null;
 }
 
 export interface StatusResponse {
   model: string | null;
+  engine_state?: EngineState;
+  detail?: string | null;
+  warmup_ttft_s?: number | null;
+  idle_timeout_s?: number | null;
 }
 
 export interface UiPrefs {
