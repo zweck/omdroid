@@ -681,8 +681,12 @@ class EngineLifecycle(unittest.TestCase):
         state.last_request_at = time.monotonic() - 1.0
         state.start(warmup=False)
         try:
+            # release() writes the marker first and flips the state last, so wait for both: polling
+            # the file alone can return in the microseconds between the two.
             deadline = time.monotonic() + 5
-            while not (self.control / "engine.release").exists() and time.monotonic() < deadline:
+            while time.monotonic() < deadline:
+                if state.state == qds.ENGINE_STATE_COLD and (self.control / "engine.release").exists():
+                    break
                 time.sleep(0.05)
         finally:
             state.stop()
