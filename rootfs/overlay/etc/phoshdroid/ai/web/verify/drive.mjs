@@ -368,7 +368,9 @@ async function main() {
     const m = await fetchModels();
     const st = await fetchStatus();
     const installed = m.models.filter((x) => x.installed).map((x) => x.id);
-    assert(m.models.length === 2, `models: ${m.models.length}`);
+    // Compare against the catalogue the sandbox copied, so a new entry does not fail the check.
+    const catalogue = JSON.parse(readFileSync(join(sandAi, 'models.json'), 'utf8'));
+    assert(m.models.length === catalogue.models.length, `models: ${m.models.length} of ${catalogue.models.length}`);
     assert(installed.length === 1 && installed[0] === 'qwen35-9b-mlx4', `installed: ${installed}`);
     assert(m.engine_up === true && st.model === 'stub-qwen', `engine_up=${m.engine_up} status=${st.model}`);
     return `installed=[${installed}] engine_up=${m.engine_up} context=${m.context_length}`;
