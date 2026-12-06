@@ -52,17 +52,16 @@ class ShellPortalEnvironmentTest(unittest.TestCase):
                 'XDG_RUNTIME_DIR': str(home), 'OMARCHY_SESSION_ID': 'test-session'}
             subprocess.run(['flock', '-n', str(home/'shell.lock'), str(launcher)],
                            env=env, check=True, capture_output=True, timeout=10)
-            expected = ['shell'] if restarted else ['cover', 'shell']
+            expected = ['shell']
             for _ in range(100):
                 if all((home/(name+'.json')).exists() for name in expected):
                     break
                 time.sleep(.01)
             for name in expected:
                 self.assertEqual(json.loads((home/(name+'.json')).read_text()), {key:env[key] for key in VARIABLES})
-            if restarted:
-                self.assertFalse((home/'cover.json').exists())
+            self.assertFalse((home/'cover.json').exists())
 
-    def test_inherited_entry_publishes_before_cover_and_shell(self):
+    def test_inherited_android_entry_publishes_before_shell(self):
         self.launch(False)
 
     def test_shell_restart_publishes_current_compositor_environment(self):

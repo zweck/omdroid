@@ -1,0 +1,190 @@
+[
+  {
+    "block": 1,
+    "stack": "baseline",
+    "trace_sha256": "0d1d1189a73c3f4ea2f8e75cd1bf948cd343d2eefb87ec4a8df6889e714ac68c",
+    "thermal_status": [
+      "0",
+      "0"
+    ],
+    "wall_ms": 13227.953381,
+    "phases": [
+      {
+        "name": "host and guest setup",
+        "wall_ms": 1977.811926,
+        "app_cpu_ms": 3393.229305,
+        "proot_cpu_ms": 691.136429
+      },
+      {
+        "name": "Cage startup",
+        "wall_ms": 341.317396,
+        "app_cpu_ms": 719.838539,
+        "proot_cpu_ms": 198.251715
+      },
+      {
+        "name": "compositor startup",
+        "wall_ms": 849.515937,
+        "app_cpu_ms": 1190.674936,
+        "proot_cpu_ms": 437.348948
+      },
+      {
+        "name": "main shell startup",
+        "wall_ms": 10059.308122,
+        "app_cpu_ms": 16726.869113,
+        "proot_cpu_ms": 6706.757067
+      }
+    ],
+    "main_thread": {
+      "traced_stop_intervals": 64127,
+      "states_ms": {
+        "R": 840.377437,
+        "Running": 2617.844984,
+        "R+": 25.271686,
+        "t": 3977.867515,
+        "S": 2568.043273,
+        "D": 29.903227
+      }
+    }
+  },
+  {
+    "block": 2,
+    "stack": "candidate",
+    "trace_sha256": "c2bb2eee21e0ccf0557823e74116b60432cff9de2b72f96612e9f3092e2e08b7",
+    "thermal_status": [
+      "0",
+      "0"
+    ],
+    "wall_ms": 21053.383065,
+    "phases": [
+      {
+        "name": "host and guest setup",
+        "wall_ms": 2309.689218,
+        "app_cpu_ms": 3920.519506,
+        "proot_cpu_ms": 927.007953
+      },
+      {
+        "name": "Cage startup",
+        "wall_ms": 429.638437,
+        "app_cpu_ms": 751.705895,
+        "proot_cpu_ms": 250.522828
+      },
+      {
+        "name": "compositor startup",
+        "wall_ms": 1686.772656,
+        "app_cpu_ms": 2090.251323,
+        "proot_cpu_ms": 900.325028
+      },
+      {
+        "name": "main shell startup",
+        "wall_ms": 16627.282754,
+        "app_cpu_ms": 27660.457022,
+        "proot_cpu_ms": 12657.0451
+      }
+    ],
+    "main_thread": {
+      "traced_stop_intervals": 149927,
+      "states_ms": {
+        "R": 1891.571493,
+        "Running": 3281.682522,
+        "t": 7979.963323,
+        "R+": 79.599626,
+        "S": 3359.766416,
+        "D": 34.699374
+      }
+    }
+  },
+  {
+    "block": 3,
+    "stack": "candidate",
+    "trace_sha256": "d72fdef0c27f59da0958bda09b3e89a39b9cc5678c3bb77581c304a861439d49",
+    "thermal_status": [
+      "0",
+      "0"
+    ],
+    "wall_ms": 22079.669002,
+    "phases": [
+      {
+        "name": "host and guest setup",
+        "wall_ms": 2283.094062,
+        "app_cpu_ms": 3972.883587,
+        "proot_cpu_ms": 967.141236
+      },
+      {
+        "name": "Cage startup",
+        "wall_ms": 436.052916,
+        "app_cpu_ms": 739.803498,
+        "proot_cpu_ms": 278.028077
+      },
+      {
+        "name": "compositor startup",
+        "wall_ms": 1649.234427,
+        "app_cpu_ms": 2071.032754,
+        "proot_cpu_ms": 894.480124
+      },
+      {
+        "name": "main shell startup",
+        "wall_ms": 17711.287597,
+        "app_cpu_ms": 28927.264314,
+        "proot_cpu_ms": 13165.276098
+      }
+    ],
+    "main_thread": {
+      "traced_stop_intervals": 149973,
+      "states_ms": {
+        "R": 1959.475752,
+        "Running": 3336.838083,
+        "t": 7908.380583,
+        "R+": 93.262856,
+        "S": 4378.23594,
+        "D": 35.094383
+      }
+    }
+  },
+  {
+    "block": 4,
+    "stack": "baseline",
+    "trace_sha256": "af53f43657a39877b4e52ae00472cce1fe40e0e112c63cef6801f009715a8b94",
+    "thermal_status": [
+      "0",
+      "0"
+    ],
+    "wall_ms": 12257.914996,
+    "phases": [
+      {
+        "name": "host and guest setup",
+        "wall_ms": 1946.255833,
+        "app_cpu_ms": 3366.145549,
+        "proot_cpu_ms": 700.99799
+      },
+      {
+        "name": "Cage startup",
+        "wall_ms": 347.641041,
+        "app_cpu_ms": 711.644451,
+        "proot_cpu_ms": 200.192257
+      },
+      {
+        "name": "compositor startup",
+        "wall_ms": 800.503281,
+        "app_cpu_ms": 1062.05631,
+        "proot_cpu_ms": 380.886376
+      },
+      {
+        "name": "main shell startup",
+        "wall_ms": 9163.514841,
+        "app_cpu_ms": 14765.703304,
+        "proot_cpu_ms": 6187.220565
+      }
+    ],
+    "main_thread": {
+      "traced_stop_intervals": 61876,
+      "states_ms": {
+        "R": 824.771765,
+        "Running": 2414.070664,
+        "R+": 27.664218,
+        "t": 4408.592036,
+        "D": 31.556927,
+        "S": 1456.859231
+      }
+    }
+  }
+]

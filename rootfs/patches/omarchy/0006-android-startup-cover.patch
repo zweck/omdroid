@@ -1,0 +1,47 @@
+--- a/bin/omarchy-launch-shell
++++ b/bin/omarchy-launch-shell
+@@ -112,7 +112,10 @@
+   mv -f "$setup_cover" "$XDG_RUNTIME_DIR/omarchy-setup-cover.png" && setup_picture=$XDG_RUNTIME_DIR/omarchy-setup-cover.png
+ fi
+ rm -f "$setup_cover"
+-if [[ ! -f $session_marker || $(<"$session_marker") != "${OMARCHY_SESSION_ID:-$HYPRLAND_INSTANCE_SIGNATURE}" ]]; then
++# Android keeps its launcher visible until the real desktop-ready marker.
++# A second animated cover is hidden behind that host UI and competes with the
++# main shell through PRoot, so only native sessions need the separate process.
++if [[ ${OMARCHY_PROOT:-0} != 1 ]] && [[ ! -f $session_marker || $(<"$session_marker") != "${OMARCHY_SESSION_ID:-$HYPRLAND_INSTANCE_SIGNATURE}" ]]; then
+   OMARCHY_STARTUP_COVER_IMAGE="$setup_picture" \
+     QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
+     launch_shell omarchy-startup-cover quickshell -n -p "$OMARCHY_PATH/shell/startup-cover.qml" &
+--- a/shell/services/BackgroundIntro.qml
++++ b/shell/services/BackgroundIntro.qml
+@@ -16,6 +16,7 @@
+   readonly property bool sessionConsumed: String(sessionMarker.text() || "").trim() === (Quickshell.env("OMARCHY_SESSION_ID") || Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE"))
+   property bool startupSettled: sessionConsumed
+   property bool startupPending: !sessionConsumed
++  readonly property bool externalStartupCover: Quickshell.env("OMARCHY_PROOT") !== "1"
+   Binding {
+     target: Commons.Startup
+     property: "ready"
+@@ -65,6 +66,13 @@
+   function revealStartup() {
+     if (!startupPending || startupRevealing || !startupMediaReady || !desktopReady || startupReadyFrames < 2) return
+     startupRevealing = true
++    // Android hands over only after the actual desktop layers are ready.
++    // Keep the media, plugin/bar and two-frame gates above, without waiting
++    // for a cover process that the Android launcher deliberately did not start.
++    if (!externalStartupCover) {
++      endStartup()
++      return
++    }
+     // A cover not listening yet gets the reveal once it connects (startupCover).
+     if (!startupCover.send("reveal") && (startupCoverSeen || startupCoverTries > startupCoverMaxTries)) endStartup()
+   }
+@@ -122,7 +130,7 @@
+     interval: 100
+     repeat: true
+     triggeredOnStart: true
+-    running: root.startupPending && !root.startupCoverSeen && root.startupCoverTries <= root.startupCoverMaxTries
++    running: root.externalStartupCover && root.startupPending && !root.startupCoverSeen && root.startupCoverTries <= root.startupCoverMaxTries
+     onTriggered: {
+       root.startupCoverTries += 1
+       if (root.startupCoverTries <= root.startupCoverMaxTries) startupCover.connected = true
