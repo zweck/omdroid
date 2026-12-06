@@ -126,6 +126,15 @@ def run_sim(watch_path, duration, state_fn, fit_hook=None, act_hook=None,
         w.ACT_TIMES[:] = []
         w.PENDING_RESTART[:] = []
 
+        logs = []
+        real_log = w.log
+
+        def capture_log(line):
+            logs.append(str(line))
+            return real_log(line)
+
+        w.log = capture_log  # type: ignore[attr-defined]
+
         queries = []
         fits = []
         acts = []
@@ -176,6 +185,7 @@ def run_sim(watch_path, duration, state_fn, fit_hook=None, act_hook=None,
             "queries": queries,
             "fits": fits,
             "acts": acts,
+            "logs": logs,
             "marker": os.path.exists(w.MARKER),
             "marker_at": marker_at[0] if marker_at else None,
         }

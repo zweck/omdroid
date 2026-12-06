@@ -401,6 +401,20 @@ def surface(it):
     return f"{it.get('w')}x{it.get('h')}"
 
 
+def layer_inventory(st):
+    """Every mapped layer namespace with its size, sorted, for the log.
+
+    A readiness fault names only the layer it wants ("bar=none"), which cannot
+    say whether the shell drew nothing or drew something under a different
+    namespace. Listing what is actually mapped lets one session settle that
+    instead of repeating the same missing-bar line until the host times out.
+    """
+    items = st.get("surf") or {}
+    if not items:
+        return "none"
+    return ", ".join(f"{name} {surface(it)}" for name, it in sorted(items.items()))
+
+
 def fullscreen_here(st, clients):
     """A real fullscreen window (mode bit 2) on the monitor's active workspace.
 
@@ -976,6 +990,7 @@ def main():
          "on" if LEGACY else "off", HOT_POLL * 1000, "on" if XEVENTS else "off"))
     ready = False
     last_missing = None
+    last_inventory = None
     exhausted_logged = False
     last_key = None
     size_since = time.monotonic()
@@ -1122,6 +1137,15 @@ def main():
             # Confirm against fresh layer samples instead of repeatedly aging
             # one cached heartbeat response into a restart decision.
             hot_until = max(hot_until, time.monotonic() + 1.0)
+        # What is actually mapped, whenever that set changes and before the
+        # marker: the missing-bar line alone cannot distinguish "the shell drew
+        # no bar" from "the shell drew a bar under another namespace", and the
+        # host only sees the timeout either way.
+        if not ready:
+            inventory = layer_inventory(st)
+            if inventory != last_inventory:
+                last_inventory = inventory
+                log("layers present: " + inventory)
         # The bottom layer is part of "fully drawn" in the mobile UI: a desktop
         # without its dock is not a desktop the host should hand the screen to.
         mark_ok = st["mon_is_root"] and st["layers_ok"] and problem is None
