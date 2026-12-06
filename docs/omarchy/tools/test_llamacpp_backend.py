@@ -379,7 +379,10 @@ exec {real_python} "$@"
         write_shim(bin_ / "llama-server", """printf '%s\\n' "$@" > "$HOME/llama-argv"
 env | grep '^GGML_MOE_' | sort > "$HOME/llama-env"
 echo "LD_PRELOAD=${LD_PRELOAD:-unset}" >> "$HOME/llama-env"
+echo x >> "$HOME/llama-launches"
 case "${SHIM_MODE:-}" in kill9) kill -9 $$ ;; esac
+# exec, so a SIGTERM from the script's release watcher reaches this process directly
+if [ "${SHIM_LLAMA_SLEEP:-0}" = "1" ]; then exec sleep 30; fi
 exit 0
 """)
         write_shim(bin_ / "vulkan_tf", """printf '%s\\n' "$@" > "$HOME/tf-argv"
@@ -396,10 +399,15 @@ exec /usr/bin/getconf "$@"
         (self.home / ".config/omdroid/ai-engine").write_text(text)
         return text
 
-    def run_script(self, **env_extra):
+    def script_env(self, **env_extra):
         env = {"HOME": str(self.home), "PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8"}
         env.update(env_extra)
-        return subprocess.run(["bash", str(self.script)], env=env, capture_output=True, text=True, timeout=60)
+        return env
+
+    def run_script(self, **env_extra):
+        return subprocess.run(
+            ["bash", str(self.script)], env=self.script_env(**env_extra), capture_output=True, text=True, timeout=60
+        )
 
     def read_lines(self, name):
         p = self.home / name
@@ -421,6 +429,10 @@ exec /usr/bin/getconf "$@"
                          [str(self.home / ".local/share/omdroid/python/bin/python3")])
         self.assertEqual(proxy[proxy.index("--engine") + 1], "unix:" + str(self.socket))
         self.assertEqual(proxy[proxy.index("--unix-socket") + 1], "/run/user/1000/omdroid-proxy.sock")
+        # The resident-engine control channel travels to the proxy, with the idle timeout it applies.
+        control = self.home / ".local/state/omdroid/engine"
+        self.assertEqual(proxy[proxy.index("--engine-control") + 1], str(control))
+        self.assertEqual(proxy[proxy.index("--engine-idle-timeout") + 1], "900")
         self.assertIsNone(self.read_lines("tf-argv"))
 
     def test_removes_a_stale_socket_before_starting_the_engine(self):
@@ -457,7 +469,51 @@ exec /usr/bin/getconf "$@"
             "serve", str(self.model_dir), "--no-pack", "--max-context", "2048", "--host", "127.0.0.1", "--port", "8080"])
         proxy = self.read_lines("proxy-argv")
         self.assertEqual(proxy[proxy.index("--engine") + 1], "http://127.0.0.1:8080")
+        self.assertNotIn("--engine-control", proxy, "TensorFold keeps the old lifecycle")
         self.assertIsNone(self.read_lines("llama-argv"))
+
+    def test_the_engine_is_started_once_and_kept_across_the_session(self):
+        self.write_launch_file()
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.read_lines("llama-launches"), ["x"], "one engine start per session, never one per message")
+
+    def test_a_released_engine_is_stopped_and_relaunched_for_the_next_message(self):
+        self.write_launch_file()
+        proc = subprocess.Popen(
+            ["bash", str(self.script)], env=self.script_env(SHIM_LLAMA_SLEEP="1"),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        ctl = self.home / ".local/state/omdroid/engine"
+        try:
+            deadline = time.monotonic() + 20
+            while not (self.home / "llama-launches").exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertTrue((ctl / "engine.pid").exists(), "the script records the engine pid it started")
+            (ctl / "engine.release").write_text("1\n")
+            # The watcher polls once a second and stops the sleeping engine.
+            deadline = time.monotonic() + 15
+            while (ctl / "engine.pid").exists() and time.monotonic() < deadline:
+                time.sleep(0.1)
+            self.assertFalse((ctl / "engine.pid").exists(), "a released engine is stopped")
+            self.assertIsNone(proc.poll(), "the session stays up while the engine is released")
+            (ctl / "engine.want").write_text("1\n")
+            deadline = time.monotonic() + 20
+            while time.monotonic() < deadline:
+                launches = self.read_lines("llama-launches") or []
+                if len(launches) >= 2:
+                    break
+                time.sleep(0.1)
+            self.assertEqual(
+                self.read_lines("llama-launches"), ["x", "x"], "the next message relaunches the engine"
+            )
+        finally:
+            proc.send_signal(signal.SIGTERM)
+            proc.communicate(timeout=30)
+        log = self.home / ".local/state/omdroid/ai.log"
+        text = log.read_text() if log.exists() else ""
+        self.assertIn("engine released after", text)
+        self.assertIn("relaunching llama-server", text)
 
     def assert_refused(self, result, needle):
         self.assertEqual(result.returncode, 1, result.stderr)
@@ -510,6 +566,285 @@ def qemu_ready():
     except OSError:
         enabled = False
     return enabled and (SYSROOT / "lib/ld-linux-aarch64.so.1").exists() and FIXTURE.is_file()
+
+
+class RecordingEngine(BaseHTTPRequestHandler):
+    """llama-server's shape with a recorder: /v1/models, /health, and streamed completions with timings."""
+
+    protocol_version = "HTTP/1.1"
+    requests = []
+    ready = True
+    prompt_tokens = 512
+    cached_tokens = 480
+
+    @classmethod
+    def reset(cls, ready=True):
+        cls.requests = []
+        cls.ready = ready
+
+    def log_message(self, fmt, *args):
+        pass
+
+    def _send_json(self, code, payload):
+        body = json.dumps(payload).encode()
+        self.send_response(code)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path == "/v1/models":
+            if not RecordingEngine.ready:
+                self._send_json(503, {"error": "loading"})
+                return
+            self._send_json(200, {"object": "list", "data": [{"id": MODEL_DIR_NAME}]})
+        elif self.path == "/health":
+            self._send_json(200 if RecordingEngine.ready else 503, {"status": "ok" if RecordingEngine.ready else "loading"})
+        else:
+            self._send_json(404, {"error": "not found"})
+
+    def do_POST(self):
+        request = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
+        RecordingEngine.requests.append(request)
+        self.send_response(200)
+        self.send_header("content-type", "text/event-stream")
+        self.send_header("transfer-encoding", "chunked")
+        self.send_header("connection", "close")
+        self.end_headers()
+        frames = [
+            b'data: {"choices":[{"index":0,"delta":{"role":"assistant","content":"ok"}}]}\n\n',
+            b'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"timings":{"prompt_n":%d,"cache_n":%d}}\n\n'
+            % (RecordingEngine.prompt_tokens, RecordingEngine.cached_tokens),
+            b"data: [DONE]\n\n",
+        ]
+        try:
+            for frame in frames:
+                self.wfile.write(b"%x\r\n" % len(frame) + frame + b"\r\n")
+                self.wfile.flush()
+                time.sleep(0.005)
+            self.wfile.write(b"0\r\n\r\n")
+            self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+
+
+class EngineLifecycle(unittest.TestCase):
+    """EngineState against a live engine: idle release, cold wake, warm-up."""
+
+    def setUp(self):
+        RecordingEngine.reset()
+        self.stub = ThreadingHTTPServer(("127.0.0.1", 0), RecordingEngine)
+        threading.Thread(target=self.stub.serve_forever, daemon=True).start()
+        self.addCleanup(self.stub.server_close)
+        self.addCleanup(self.stub.shutdown)
+        self.control = Path(tempfile.mkdtemp(dir=TMP))
+        self.engine = "http://127.0.0.1:%d" % self.stub.server_address[1]
+
+    def state(self, idle=900.0, start=5.0):
+        return qds.EngineState(
+            self.engine, str(self.control), idle_timeout_s=idle, start_timeout_s=start, log=lambda *_: None
+        )
+
+    def test_idle_release_needs_the_whole_timeout_and_a_warm_engine(self):
+        state = self.state(idle=30.0)
+        state.state = qds.ENGINE_STATE_WARM
+        state.last_request_at = 1000.0
+        self.assertFalse(state.should_release(now=1029.0))
+        self.assertTrue(state.should_release(now=1030.0))
+        state.state = qds.ENGINE_STATE_COLD
+        self.assertFalse(state.should_release(now=2000.0), "a cold engine is not released twice")
+        self.assertFalse(self.state(idle=0).should_release(now=100_000.0), "0 keeps the engine resident")
+
+    def test_an_engine_generating_a_turn_is_never_released_under_it(self):
+        state = self.state(idle=0.1)
+        state.state = qds.ENGINE_STATE_WARM
+        state.begin_stream()
+        state.last_request_at = time.monotonic() - 10
+        self.assertFalse(state.should_release(), "a slow generation is work, not idleness")
+        state.note_turn({"ttft_s": 0.1})
+        state.state = qds.ENGINE_STATE_WARM
+        state.last_request_at = time.monotonic() - 10
+        self.assertTrue(state.should_release())
+
+    def test_release_writes_the_marker_and_turns_cold(self):
+        state = self.state()
+        state.state = qds.ENGINE_STATE_WARM
+        self.assertTrue(state.release())
+        self.assertEqual(state.state, qds.ENGINE_STATE_COLD)
+        self.assertTrue((self.control / "engine.release").exists())
+        self.assertFalse(state.release())
+
+    def test_the_watchdog_releases_an_idle_engine_by_itself(self):
+        state = self.state(idle=0.2)
+        state.state = qds.ENGINE_STATE_WARM
+        state.last_request_at = time.monotonic() - 1.0
+        state.start(warmup=False)
+        try:
+            deadline = time.monotonic() + 5
+            while not (self.control / "engine.release").exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+        finally:
+            state.stop()
+        self.assertTrue((self.control / "engine.release").exists(), "the watchdog never released the engine")
+        self.assertEqual(state.state, qds.ENGINE_STATE_COLD)
+
+    def test_a_cold_engine_is_woken_by_asking_the_session_for_it(self):
+        state = self.state()
+        state.state = qds.ENGINE_STATE_COLD
+        RecordingEngine.ready = False  # the engine is really gone, as after a release
+        outcome = {}
+
+        def wake():
+            outcome["ready"] = state.ensure_ready()
+
+        worker = threading.Thread(target=wake, daemon=True)
+        worker.start()
+        deadline = time.monotonic() + 10
+        while not (self.control / "engine.want").exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertTrue((self.control / "engine.want").exists(), "the script relaunches on this file")
+        RecordingEngine.ready = True
+        worker.join(timeout=15)
+        self.assertFalse(worker.is_alive())
+        self.assertTrue(outcome.get("ready"))
+        self.assertEqual(state.state, qds.ENGINE_STATE_WARM)
+
+    def test_an_engine_that_never_answers_is_not_reported_warm(self):
+        state = qds.EngineState(
+            "http://127.0.0.1:1", str(self.control), idle_timeout_s=900, start_timeout_s=0.4, log=lambda *_: None
+        )
+        self.assertFalse(state.ensure_ready())
+        self.assertNotEqual(state.state, qds.ENGINE_STATE_WARM)
+
+    def test_the_warm_up_is_the_first_request_and_carries_the_stable_prefix(self):
+        state = self.state()
+        self.assertTrue(state.warm_up())
+        self.assertEqual(state.state, qds.ENGINE_STATE_WARM)
+        body = RecordingEngine.requests[0]
+        self.assertEqual(body["messages"][0], {"role": "system", "content": qds.warmup_system_prompt()})
+        self.assertEqual(body["max_tokens"], 1)
+        self.assertIs(body["cache_prompt"], True)
+        self.assertIs(body["stream"], True)
+        self.assertIsNotNone(state.warmup_ttft_s, "the cold TTFT is telemetry")
+        self.assertEqual(state.warmup_prompt_tokens, RecordingEngine.prompt_tokens)
+
+
+class WarmEngineThroughTheProxy(unittest.TestCase):
+    """The proxy over a warm EngineState: status, prefix stability, telemetry, release and wake."""
+
+    def setUp(self):
+        RecordingEngine.reset()
+        self.stub = ThreadingHTTPServer(("127.0.0.1", 0), RecordingEngine)
+        threading.Thread(target=self.stub.serve_forever, daemon=True).start()
+        self.addCleanup(self.stub.server_close)
+        self.addCleanup(self.stub.shutdown)
+        self.control = Path(tempfile.mkdtemp(dir=TMP))
+        self.engine = "http://127.0.0.1:%d" % self.stub.server_address[1]
+        self.state = qds.EngineState(self.engine, str(self.control), idle_timeout_s=900, log=lambda *_: None)
+        proxy_state = self.state
+
+        class Proxy(qds.Handler):
+            engine = self.engine
+            store = qds.ChatStore()
+            models_json_path = str(AI / "models.json")
+            engine_state = proxy_state
+
+            def log_message(self, fmt, *args):
+                pass
+
+        self.proxy = ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
+        threading.Thread(target=self.proxy.serve_forever, daemon=True).start()
+        self.addCleanup(self.proxy.server_close)
+        self.addCleanup(self.proxy.shutdown)
+
+    def get(self, path):
+        conn = http.client.HTTPConnection("127.0.0.1", self.proxy.server_address[1], timeout=30)
+        try:
+            conn.request("GET", path)
+            resp = conn.getresponse()
+            return resp.status, json.loads(resp.read() or b"{}")
+        finally:
+            conn.close()
+
+    def turn(self, prompt, agent=True, chat_id=None):
+        body = {"prompt": prompt, "agent": agent}
+        if chat_id:
+            body["chat_id"] = chat_id
+        conn = http.client.HTTPConnection("127.0.0.1", self.proxy.server_address[1], timeout=60)
+        try:
+            conn.request("POST", "/api/chat/stream", body=json.dumps(body), headers={"content-type": "application/json"})
+            resp = conn.getresponse()
+            if resp.status != 200:
+                self.fail("chat stream answered %s: %s" % (resp.status, resp.read()))
+            chat = resp.getheader("x-chat-id")
+            read_sse(resp)
+            return chat
+        finally:
+            conn.close()
+
+    def test_status_is_503_until_the_warm_up_has_run_then_200(self):
+        code, body = self.get("/api/status")
+        self.assertEqual(code, 503)
+        self.assertEqual(body["engine_state"], "loading")
+        self.state.warm_up()
+        code, body = self.get("/api/status")
+        self.assertEqual(code, 200)
+        self.assertEqual(body["engine_state"], "warm")
+        self.assertEqual(body["model"], MODEL_DIR_NAME)
+
+    def test_two_turns_in_one_chat_send_a_byte_identical_prefix_and_ask_for_the_cache(self):
+        self.state.warm_up()
+        chat = self.turn("How do I check free disk space?")
+        self.turn("And what about the size of a folder?", chat_id=chat)
+        turns = RecordingEngine.requests[1:]
+        self.assertEqual(len(turns), 2, RecordingEngine.requests)
+        first, second = turns[0]["messages"], turns[1]["messages"]
+        self.assertEqual(second[: len(first)], first, "the second turn's prompt must extend the first, byte for byte")
+        self.assertIs(turns[0]["cache_prompt"], True)
+        self.assertIs(turns[1]["cache_prompt"], True)
+        self.assertNotIn(False, [r.get("cache_prompt") for r in RecordingEngine.requests])
+
+    def test_a_turn_records_its_ttft_and_the_prompt_cache_numbers(self):
+        self.state.warm_up()
+        chat_id = self.turn("Hello")
+        code, chat = self.get("/api/chats/" + chat_id)
+        self.assertEqual(code, 200)
+        stats = [m for m in chat["messages"] if m.get("role") == "assistant"][-1]["stats"]
+        self.assertIsNotNone(stats["ttft_s"])
+        self.assertEqual(stats["prompt_tokens"], RecordingEngine.prompt_tokens)
+        self.assertEqual(stats["cached_tokens"], RecordingEngine.cached_tokens)
+
+    def test_a_released_engine_reports_cold_and_the_next_message_wakes_it(self):
+        self.state.warm_up()
+        self.assertTrue(self.state.release())
+        RecordingEngine.ready = False  # the session stopped the process, as the release asks
+        code, body = self.get("/api/status")
+        self.assertEqual(code, 200, "the proxy is still serving the chat")
+        self.assertEqual(body["engine_state"], "cold")
+        code, models = self.get("/api/models")
+        self.assertEqual(code, 200)
+        self.assertEqual(models["engine_state"], "cold")
+        outcome = {}
+
+        def wake_turn():
+            try:
+                outcome["chat"] = self.turn("Still there?")
+            except Exception as error:  # noqa: BLE001 - reported below
+                outcome["error"] = error
+
+        worker = threading.Thread(target=wake_turn, daemon=True)
+        worker.start()
+        deadline = time.monotonic() + 10
+        while not (self.control / "engine.want").exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertTrue((self.control / "engine.want").exists(), "the session is asked to relaunch the engine")
+        RecordingEngine.ready = True
+        worker.join(timeout=30)
+        self.assertFalse(worker.is_alive(), "the next message must be served once the engine is back")
+        self.assertNotIn("error", outcome, outcome.get("error"))
+        self.assertTrue(outcome.get("chat"))
+        self.assertEqual(self.state.state, qds.ENGINE_STATE_WARM)
 
 
 @unittest.skipUnless(qemu_ready(), "needs qemu-aarch64 binfmt, an aarch64 sysroot and a qwen4exp fixture GGUF")
