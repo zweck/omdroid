@@ -164,8 +164,8 @@ leave the stale file in place.
 | Host unit tests (`./gradlew :app:test`) | **PASS** | 2216 tests, 0 failures, 4 skipped |
 | Overlay helper host test (`docs/omarchy/tools/net-prep-test.sh`) | **PASS** | 15 checks, `VERDICT: PASS` |
 | APK carries the overlay (`verify-overlay-apk.py`) | **PASS** | 144 packaged files verified; `pacman-mirrorlist`, `bin/omdroid-net-prep.py` and the new `start.sh` are in `assets/guest-overlay/etc/phoshdroid/` |
-| Secret scan (`gitleaks`, full history) | **PASS** | no leaks found over 616 commits; the CGNAT fixture is gone from the history, not only from the tree |
-| Guest script harnesses (CI job) | **PASS** | 12/12 harnesses, 1 m 9 s |
+| Secret scan (`gitleaks`, full history) | **PASS** | no leaks found over the full history; the CGNAT fixture is gone from the history, not only from the tree |
+| Guest script harnesses (CI job) | **PASS** | 16/16 harnesses, `VERDICT: PASS` |
 | Guest `resolv.conf` after a session start | PENDING | device run blocked, see below |
 | Guest `hosts:` line after a session start | PENDING | same |
 | Every enabled mirror host resolves in the guest | PENDING | same |
@@ -253,9 +253,11 @@ one PASS/FAIL line per check.
   rewritten (`e24d08d`, `8cb3177`, `190dae0`, `72478d4` replace `d70a69c`,
   `fa35aa2`, `38ad421`, `423b159`) and force-pushed. Anyone holding the old
   branches should reset to the new tip.
-- The guest harness job was red before this branch, not because of it: CI's
-  `ai-mode` harness timed out at its 180 s limit because the sandbox `python3`
-  double stood in for the proxy and slept 60 s on every call, including the
-  script's `python3 -m pip --version` probe. The double now blocks only on the
-  proxy invocation, and the job runs in 1 m 9 s. `net-prep-test.sh`, which
-  shipped with this round but was never registered, now runs in the same job.
+- The guest harness job was red before this branch, for a cause this branch did not introduce:
+  CI's `ai-mode` harness timed out at its 180 s limit because the sandbox `python3` double
+  stood in for the proxy and slept 60 s on every call, including the script's
+  `python3 -m pip --version` probe. Main fixed that independently (#71 short-circuits `python -m`
+  module probes in the double), so the rebase drops this branch's copy of the fix rather than
+  duplicating it. What survives is the part main lacks: `net-prep-test.sh` shipped with this
+  round and was never registered in `run-guest-tests.sh`, so CI never ran it; it is registered
+  now and the suite reports 16/16.
