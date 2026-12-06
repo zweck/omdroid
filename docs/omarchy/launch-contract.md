@@ -78,11 +78,14 @@ this Hyprland build accepts.
 
 1. Host: wipe `<prefix>/tmp/omarchy-runtime/` (it is `XDG_RUNTIME_DIR`: nothing in it is meant to
    survive a session) and stale `<prefix>/tmp/proot-*` entries; keep the logs in `<prefix>/tmp`.
-2. Host: start the X server, synchronize the guest time zone from Android (section 14), then
+2. Host: start the X server, synchronize the guest time zone from Android (section 14), write
+   `/etc/resolv.conf` from the default network's own IPv4 resolvers (the VPN's list while one is
+   up, public fallbacks after them; `docs/omarchy/guest-dns.md`), then
    start the proot guest with `/etc/phoshdroid/start.sh` (its environment
    carries the GPU mode, section 9), and alongside it the fake-root broker proot (section 7). No host-side Wayland compositor is started (weston
    is gone; cage inside the guest is the parent).
-3. Guest `start.sh`: migrate the inherited stock `DISPLAY=:0` override in `looknfeel.lua`
+3. Guest `start.sh`: repair the hosts line and the pacman mirrorlist from the APK overlay
+   (`bin/omdroid-net-prep.py`), migrate the inherited stock `DISPLAY=:0` override in `looknfeel.lua`
    before UI setup, build the plugin index, remove a stale ready marker, start the resize helper,
    the ready/resize watcher and the text-focus sensor (section 15), exec
    `dbus-run-session ... cage -- session-child.sh`.

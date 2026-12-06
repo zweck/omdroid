@@ -164,6 +164,9 @@ val syncGuestOverlay =
             include("omdroid-text-focus-a11y-run.sh")
             include("omdroid-rootd.py", "sudo", "omdroid_root.py", "fakeroot", "yay")
             include("omdroid-repair-links.sh", "hardlinks.txt")
+            // The currently packaged Arch Linux ARM mirror list, installed over the
+            // image's stale 2020 copy by bin/omdroid-net-prep.py at session start.
+            include("pacman-mirrorlist")
             include("omamobile/**")
             include("backgrounds/**")
             include("fake-proc/**")

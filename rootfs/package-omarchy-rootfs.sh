@@ -293,6 +293,9 @@ else
     # member<TAB>target and must match the image this script builds.
     cp -a "$OVERLAY_DIR/etc/phoshdroid/omdroid-repair-links.sh" "$WORK/stage/etc/phoshdroid/omdroid-repair-links.sh"
     cp -a "$OVERLAY_DIR/etc/phoshdroid/hardlinks.txt" "$WORK/stage/etc/phoshdroid/hardlinks.txt"
+    # Current Arch Linux ARM mirror list, installed over the image's stale 2020 copy
+    # by bin/omdroid-net-prep.py at session start (docs/omarchy/guest-dns.md).
+    cp -a "$OVERLAY_DIR/etc/phoshdroid/pacman-mirrorlist" "$WORK/stage/etc/phoshdroid/pacman-mirrorlist"
     # aquamarine with wl_touch (lib/README.md). start.sh puts /etc/phoshdroid/lib first
     # in LD_LIBRARY_PATH; the image copy in /opt/omarchy-android/aquamarine stays as is.
     # The passive text-focus sensor and its supervisor (docs/omarchy/ime-text-focus.md).

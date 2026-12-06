@@ -41,6 +41,13 @@ export OMARCHY_OUTPUT_WIDTH OMARCHY_OUTPUT_HEIGHT OMARCHY_REFRESH_MHZ OMARCHY_SC
 # copies are stock Arch builds and must never come first.
 export PATH=/opt/omarchy-android/hyprland/bin:/usr/local/sbin:/usr/local/bin:$OMARCHY_PATH/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export XDG_DATA_DIRS=/opt/omarchy-android/hyprland/share:/usr/local/share:/usr/share
+# Name resolution config that the image cannot keep current: the hosts line in
+# /etc/nsswitch.conf names systemd-only modules (the guest has no systemd), and
+# the 2020 pacman mirrorlist lists hosts that no longer exist in DNS, which is
+# what prints "Could not resolve host" for every transaction that falls past the
+# first entry (docs/omarchy/guest-dns.md). The helper rewrites both from the APK
+# overlay on every start and leaves a mirrorlist the user wrote alone.
+python3 /etc/phoshdroid/bin/omdroid-net-prep.py || echo "net-prep: name resolution config incomplete; continuing"
 # The newer official package avoids Python imports during login initialization.
 # Apply the bundled upgrade once, before the first session login shell.
 bash /etc/phoshdroid/bin/omdroid-upgrade-vapoursynth.sh || echo "vapoursynth: package upgrade failed; will retry next session"

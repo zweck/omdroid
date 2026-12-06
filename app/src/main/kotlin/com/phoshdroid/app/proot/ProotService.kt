@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
 import android.os.Environment
 import android.os.FileObserver
 import android.os.Handler
@@ -1014,21 +1015,17 @@ class ProotService : Service() {
 
     /**
      * Android's resolv.conf is not readable from the guest and there is no
-     * NetworkManager inside proot. Write public resolvers directly into the
-     * rootfs; they honour Android's per-uid VPN routing.
+     * NetworkManager inside proot. Write the host network's own resolvers (the VPN's,
+     * when one is up) plus public fallbacks into the rootfs; they honour Android's
+     * per-uid VPN routing. The content rules live in [GuestResolver].
      */
     private fun writeResolvConf() {
         try {
             val resolv =
                 File(GuestRuntimeAccess.selectedRoot(this), "etc/resolv.conf")
             resolv.parentFile?.mkdirs()
-            resolv.writeText(
-                "# Managed by ProotService; overwritten on every launch.\n" +
-                    "nameserver 1.1.1.1\n" +
-                    "nameserver 1.0.0.1\n" +
-                    "nameserver 8.8.8.8\n" +
-                    "nameserver 8.8.4.4\n",
-            )
+            val connectivity = getSystemService(ConnectivityManager::class.java)
+            resolv.writeText(GuestResolver.resolvConf(GuestResolver.systemDns(connectivity)))
         } catch (e: Exception) {
             android.util.Log.w("ProotService", "could not write resolv.conf", e)
         }
