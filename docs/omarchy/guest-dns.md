@@ -258,13 +258,19 @@ The full log is committed next to this report as `guest-dns-watch-mobile.log` (1
 1228 of them that one message).
 
 `omarchy-watch.py` computes `layers_ok = bg_ok and bar_ok`, with
-`bar_ok = bool(bar) and abs(bar["w"] - lw) <= 1` and `bar = surf.get("omarchy-bar")`. In the
-mobile UI — the watcher's own start line says `ui=mobile` — the bar is `omamobile.bar` and no
-layer named `omarchy-bar` is ever mapped, so `bar_ok` is False for the life of the session and
-`write_marker` is never reached. The background layer failed its own test on the second boot
+`bar_ok = bool(bar) and abs(bar["w"] - lw) <= 1` and `bar = surf.get("omarchy-bar")`. The
+mobile bar's own window declares that same namespace — `WlrLayershell.namespace: "omarchy-bar"`
+in `rootfs/overlay/etc/phoshdroid/omamobile/plugins/omamobile.bar/Bar.qml`, unlike the
+`omamobile-*` names every other mobile layer uses — and the log's own `bar=540x26` sample shows
+the watcher matching an `omarchy-bar` surface in this session. So this run did not fail on the
+name: no layer with the bar's namespace was mapped for the life of the session, `bar_ok` stayed
+False and `write_marker` was never reached. Whether the shell drew no bar window or drew one
+under another namespace is what the watcher could not say; it now logs the mapped namespaces
+once per change (`layers present: ...`, see #128), and one device session settles it. The
+background layer failed its own test on the second boot
 (540x1206 at scale 2 against a 1080x2520 monitor, the extra-key bar having taken 108 px since
 the first boot), but that part is what the ordinary resize repair exists for; the bar is the
-part that cannot ever pass.
+part that never passed.
 
 Impact: the host hands over on `LaunchReadiness.FALLBACK_INSTANCE_AGE_MS` (25 s, capped at
 120 s) instead of on the marker, and the watcher never enters the phase that
