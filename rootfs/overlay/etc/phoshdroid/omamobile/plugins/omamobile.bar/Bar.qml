@@ -348,351 +348,368 @@ Item {
 
   // ---------------------------------------------------------------- surface
 
+  // One status-bar window per screen, declared as an explicit delegate the way
+  // 4.6.0's own windows are (shell/plugins/bar/Bar.qml, startup-cover.qml):
+  // every instance receives its screen as `modelData`, and a delegate that
+  // somehow gets no screen stays hidden instead of being created inert. The
+  // implicit-child form this used before leaves no trace when its delegate is
+  // not instantiated, and then there is no bar layer at all: the watcher reads
+  // `bar=none` while the wallpaper stays up, and the shell never falls back to
+  // omarchy.bar because `Loader.Error` only fires on a compile failure.
   Variants {
     model: Quickshell.screens
 
-    PanelWindow {
-      id: barWindow
+    delegate: Component {
+      PanelWindow {
+        id: barWindow
 
-      required property var modelData
-      screen: modelData
+        required property var modelData
+        screen: modelData
+        // No screen, no strip: a hidden window cannot be mistaken for a
+        // working one by the ready-marker check.
+        visible: modelData !== null && modelData !== undefined
 
-      anchors { top: true; left: true; right: true }
-      implicitHeight: root.barSize
-      exclusionMode: ExclusionMode.Auto
-      color: root.background
-      WlrLayershell.namespace: "omarchy-bar"
-      // Normal windows respect the exclusive zone. Fullscreen windows must
-      // cover this bar even when it remaps after rotation, like the home strip.
-      WlrLayershell.layer: WlrLayer.Bottom
+        anchors { top: true; left: true; right: true }
+        implicitHeight: root.barSize
+        // A normal exclusive zone, of the strip's own thickness: the phone bar
+        // takes its 44 px from the top of the desktop exactly as omarchy.bar
+        // does, instead of relying on the compositor's auto mode.
+        exclusionMode: ExclusionMode.Normal
+        exclusiveZone: root.barSize
+        color: root.background
+        WlrLayershell.namespace: "omarchy-bar"
+        // Top, like the bar it replaces: the strip sits above tiled windows,
+        // and a fullscreen window still covers it.
+        WlrLayershell.layer: WlrLayer.Top
 
-      // Above the strip's touch area (below), so the call chip takes its
-      // own taps; nothing else in here handles touches, so the rest still
-      // reaches the pull-down.
-      Item {
-        z: 1
-        anchors.fill: parent
-        anchors.leftMargin: Style.spacing.huge
-        anchors.rightMargin: Style.spacing.huge
-
-        Text {
-          id: clockText
-          anchors.left: parent.left
-          anchors.verticalCenter: parent.verticalCenter
-          textFormat: Text.PlainText
-          text: Qt.formatDateTime(clock.date, root.clockFormat)
-          color: root.foreground
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.title
-          font.bold: true
-        }
-
-        // The time card (TimePanel.qml), unseen but for its popup, opened by a
-        // tap on the clock; a pull still opens quick settings.
-        Loader {
-          id: timeCard
-          anchors.fill: clockText
-          active: root.cardsOnTap
-          sourceComponent: TimePanel { bar: root; opacity: 0 }
-        }
-
-        MouseArea {
-          x: clockText.x - Style.space(8)
-          // Nothing past the clock's right edge: the unread count and the
-          // call chip sit there and take their own taps.
-          width: clockText.width + Style.space(8)
-          height: parent.height
-          enabled: root.cardsOnTap
-          property real pressY: 0
-          property bool pulled: false
-          onPressed: function(mouse) { pressY = mouse.y; pulled = false }
-          onPositionChanged: function(mouse) {
-            if (!pulled && mouse.y - pressY > Style.space(14)) { pulled = true; root.openQuickSettings() }
-          }
-          onClicked: if (!pulled && timeCard.item) timeCard.item.toggle()
-          function triggerPress(button) { if (timeCard.item) timeCard.item.toggle() }
-          Component.onCompleted: root.clickTargets = root.clickTargets.concat([this])
-          Component.onDestruction: root.clickTargets = root.clickTargets.filter(function(t) { return t !== this }, this)
-        }
-
-        // The call in progress, beside the clock; a tap opens the Phone
-        // app's in-call screen (the bar is never shown over the lock).
-        Rectangle {
-          id: callChipPill
-          objectName: "callChip"
-          visible: root.callChip !== ""
-          z: 2
-          anchors.left: clockText.right
-          anchors.leftMargin: Style.spacing.lg
-          anchors.verticalCenter: parent.verticalCenter
-          height: Math.round(root.barSize * 0.66)
-          width: chipRow.implicitWidth + Style.spacing.lg * 2
-          radius: height / 2
-          color: chipTap.pressed ? Qt.darker("#1e9e53", 1.2) : "#1e9e53"
-
-          Row {
-            id: chipRow
-            anchors.centerIn: parent
-            spacing: Style.spacing.xs
-            Text { anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; text: String.fromCodePoint(0xF03F2); color: "white"; font.family: root.fontFamily; font.pixelSize: Style.font.body }
-            Text { anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; text: root.callChip; color: "white"; font.family: root.fontFamily; font.pixelSize: Style.font.body; font.bold: true }
-          }
-
-          // The bar's full height (44 px), not the 29 px pill, so a tap
-          // just above or below the chip opens the call, not quick settings.
-          MouseArea {
-            id: chipTap
-            anchors.centerIn: parent
-            width: parent.width
-            height: Math.max(parent.height, root.barSize)
-            onClicked: Quickshell.execDetached(["omaphone", "--in-call"])
-          }
-        }
-
-        // Notifications not yet seen in the quick-settings shade: a count in
-        // an accent pill, beside the clock (after the call chip). Not in the
-        // right-hand row: that row grows leftwards with every glyph, and on a
-        // phone with Bluetooth, a modem, Wi-Fi and the battery's percentage
-        // its first item ended under the camera cutout. The strip's tap
-        // opens the shade.
-        Rectangle {
-          objectName: "unreadNotifications"
-          visible: root.showUnread && root.unread > 0
-          anchors.left: callChipPill.visible ? callChipPill.right : clockText.right
-          anchors.leftMargin: Style.spacing.lg
-          anchors.verticalCenter: parent.verticalCenter
-          height: Math.max(18, Math.round(root.barSize * 0.45))
-          width: Math.max(height, unreadText.implicitWidth + Style.spacing.md * 2)
-          radius: height / 2
-          color: Commons.Color.accent
+        // Above the strip's touch area (below), so the call chip takes its
+        // own taps; nothing else in here handles touches, so the rest still
+        // reaches the pull-down.
+        Item {
+          z: 1
+          anchors.fill: parent
+          anchors.leftMargin: Style.spacing.huge
+          anchors.rightMargin: Style.spacing.huge
 
           Text {
-            id: unreadText
-            anchors.centerIn: parent
+            id: clockText
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
-            text: String(root.unread)
-            color: root.background
+            text: Qt.formatDateTime(clock.date, root.clockFormat)
+            color: root.foreground
             font.family: root.fontFamily
-            font.pixelSize: Style.font.body
+            font.pixelSize: Style.font.title
             font.bold: true
           }
-        }
 
-        Row {
-          id: status
-          anchors.right: parent.right
-          anchors.verticalCenter: parent.verticalCenter
-          spacing: Style.spacing.xl
-
-          StatusGlyph {
-            visible: root.showDnd && root.doNotDisturb
-            text: "󰂛"
+          // The time card (TimePanel.qml), unseen but for its popup, opened by a
+          // tap on the clock; a pull still opens quick settings.
+          Loader {
+            id: timeCard
+            anchors.fill: clockText
+            active: root.cardsOnTap
+            sourceComponent: TimePanel { bar: root; opacity: 0 }
           }
 
-          Item {
-            visible: root.showBluetooth && (android.hosted ? android.value("bluetoothEnabled") === true : !!root.btAdapter && root.btAdapter.enabled)
-            anchors.verticalCenter: parent.verticalCenter
-            implicitWidth: bluetoothGlyph.implicitWidth
-            implicitHeight: barWindow.height
-
-            StatusGlyph {
-              id: bluetoothGlyph
-              text: root.bluetoothConnected ? "󰂱" : "󰂯"
+          MouseArea {
+            x: clockText.x - Style.space(8)
+            // Nothing past the clock's right edge: the unread count and the
+            // call chip sit there and take their own taps.
+            width: clockText.width + Style.space(8)
+            height: parent.height
+            enabled: root.cardsOnTap
+            property real pressY: 0
+            property bool pulled: false
+            onPressed: function(mouse) { pressY = mouse.y; pulled = false }
+            onPositionChanged: function(mouse) {
+              if (!pulled && mouse.y - pressY > Style.space(14)) { pulled = true; root.openQuickSettings() }
             }
-
-            // Omarchy's bluetooth panel, unseen but for its popup.
-            Loader {
-              id: bluetoothPanel
-              anchors.fill: parent
-              active: root.cardsOnTap && !android.hosted
-              source: "file://" + root.omarchyPath + "/shell/plugins/panels/bluetooth/Panel.qml"
-              onLoaded: { item.bar = root; item.opacity = 0 }
-            }
-
-            // With bar.cardsOnTap, a tap opens the card; a pull opens quick settings.
-            MouseArea {
-              anchors.fill: parent
-              anchors.leftMargin: -Style.space(8)
-              anchors.rightMargin: -Style.space(8)
-              enabled: root.cardsOnTap
-              property real pressY: 0
-              property bool pulled: false
-              onPressed: function(mouse) { pressY = mouse.y; pulled = false }
-              onPositionChanged: function(mouse) {
-                if (!pulled && mouse.y - pressY > Style.space(14)) { pulled = true; root.openQuickSettings() }
-              }
-              onClicked: if (!pulled) root.toggleStatusCard(bluetoothPanel.item)
-              function triggerPress(button) { root.toggleStatusCard(bluetoothPanel.item) }
-              Component.onCompleted: root.clickTargets = root.clickTargets.concat([this])
-              Component.onDestruction: root.clickTargets = root.clickTargets.filter(function(t) { return t !== this }, this)
-            }
+            onClicked: if (!pulled && timeCard.item) timeCard.item.toggle()
+            function triggerPress(button) { if (timeCard.item) timeCard.item.toggle() }
+            Component.onCompleted: root.clickTargets = root.clickTargets.concat([this])
+            Component.onDestruction: root.clickTargets = root.clickTargets.filter(function(t) { return t !== this }, this)
           }
 
-          Item {
-            visible: root.showCell && root.cellGlyph !== ""
+          // The call in progress, beside the clock; a tap opens the Phone
+          // app's in-call screen (the bar is never shown over the lock).
+          Rectangle {
+            id: callChipPill
+            objectName: "callChip"
+            visible: root.callChip !== ""
+            z: 2
+            anchors.left: clockText.right
+            anchors.leftMargin: Style.spacing.lg
             anchors.verticalCenter: parent.verticalCenter
-            implicitWidth: cellRow.implicitWidth
-            implicitHeight: barWindow.height
+            height: Math.round(root.barSize * 0.66)
+            width: chipRow.implicitWidth + Style.spacing.lg * 2
+            radius: height / 2
+            color: chipTap.pressed ? Qt.darker("#1e9e53", 1.2) : "#1e9e53"
 
             Row {
-              id: cellRow
+              id: chipRow
+              anchors.centerIn: parent
               spacing: Style.spacing.xs
-              anchors.verticalCenter: parent.verticalCenter
-              opacity: root.cell && root.cell.state === "searching" ? 0.55 : 1
-
-              StatusGlyph { text: root.cellGlyph }
-              Text {
-                visible: text !== ""
-                anchors.verticalCenter: parent.verticalCenter
-                textFormat: Text.PlainText
-                text: root.cellText
-                color: root.foreground
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.body
-                font.bold: true
-              }
+              Text { anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; text: String.fromCodePoint(0xF03F2); color: "white"; font.family: root.fontFamily; font.pixelSize: Style.font.body }
+              Text { anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; text: root.callChip; color: "white"; font.family: root.fontFamily; font.pixelSize: Style.font.body; font.bold: true }
             }
 
-            // The mobile network card (CellularPanel.qml), unseen but for its popup.
-            Loader {
-              id: cellCard
-              anchors.fill: parent
-              active: root.cardsOnTap
-              sourceComponent: CellularPanel { bar: root; glyph: root.cellGlyph; opacity: 0 }
-            }
-
-            // With bar.cardsOnTap, a tap opens the card; a pull opens quick settings.
+            // The bar's full height (44 px), not the 29 px pill, so a tap
+            // just above or below the chip opens the call, not quick settings.
             MouseArea {
-              anchors.fill: parent
-              anchors.leftMargin: -Style.space(8)
-              anchors.rightMargin: -Style.space(8)
-              enabled: root.cardsOnTap
-              property real pressY: 0
-              property bool pulled: false
-              onPressed: function(mouse) { pressY = mouse.y; pulled = false }
-              onPositionChanged: function(mouse) {
-                if (!pulled && mouse.y - pressY > Style.space(14)) { pulled = true; root.openQuickSettings() }
-              }
-              onClicked: if (!pulled && cellCard.item) cellCard.item.toggle()
-              function triggerPress(button) { if (cellCard.item) cellCard.item.toggle() }
-              Component.onCompleted: root.clickTargets = root.clickTargets.concat([this])
-              Component.onDestruction: root.clickTargets = root.clickTargets.filter(function(t) { return t !== this }, this)
+              id: chipTap
+              anchors.centerIn: parent
+              width: parent.width
+              height: Math.max(parent.height, root.barSize)
+              onClicked: Quickshell.execDetached(["omaphone", "--in-call"])
             }
           }
 
-          Item {
-            visible: root.showWifi && root.networkIcon !== ""
+          // Notifications not yet seen in the quick-settings shade: a count in
+          // an accent pill, beside the clock (after the call chip). Not in the
+          // right-hand row: that row grows leftwards with every glyph, and on a
+          // phone with Bluetooth, a modem, Wi-Fi and the battery's percentage
+          // its first item ended under the camera cutout. The strip's tap
+          // opens the shade.
+          Rectangle {
+            objectName: "unreadNotifications"
+            visible: root.showUnread && root.unread > 0
+            anchors.left: callChipPill.visible ? callChipPill.right : clockText.right
+            anchors.leftMargin: Style.spacing.lg
             anchors.verticalCenter: parent.verticalCenter
-            implicitWidth: networkGlyph.implicitWidth
-            implicitHeight: barWindow.height
+            height: Math.max(18, Math.round(root.barSize * 0.45))
+            width: Math.max(height, unreadText.implicitWidth + Style.spacing.md * 2)
+            radius: height / 2
+            color: Commons.Color.accent
+
+            Text {
+              id: unreadText
+              anchors.centerIn: parent
+              textFormat: Text.PlainText
+              text: String(root.unread)
+              color: root.background
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.body
+              font.bold: true
+            }
+          }
+
+          Row {
+            id: status
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.spacing.xl
 
             StatusGlyph {
-              id: networkGlyph
-              text: root.networkIcon
-              opacity: root.networkKind === "off" || root.networkKind === "disconnected" ? 0.55 : 1
+              visible: root.showDnd && root.doNotDisturb
+              text: "󰂛"
             }
 
-            // Omarchy's network panel, unseen but for its popup.
-            Loader {
-              id: networkPanel
-              anchors.fill: parent
-              active: root.cardsOnTap && !android.hosted
-              source: "file://" + root.omarchyPath + "/shell/plugins/panels/network/Panel.qml"
-              onLoaded: { item.bar = root; item.opacity = 0 }
-            }
-
-            // With bar.cardsOnTap, a tap opens the card; a pull opens quick settings.
-            MouseArea {
-              anchors.fill: parent
-              anchors.leftMargin: -Style.space(8)
-              anchors.rightMargin: -Style.space(8)
-              enabled: root.cardsOnTap
-              property real pressY: 0
-              property bool pulled: false
-              onPressed: function(mouse) { pressY = mouse.y; pulled = false }
-              onPositionChanged: function(mouse) {
-                if (!pulled && mouse.y - pressY > Style.space(14)) { pulled = true; root.openQuickSettings() }
-              }
-              onClicked: if (!pulled) root.toggleStatusCard(networkPanel.item)
-              function triggerPress(button) { root.toggleStatusCard(networkPanel.item) }
-              Component.onCompleted: root.clickTargets = root.clickTargets.concat([this])
-              Component.onDestruction: root.clickTargets = root.clickTargets.filter(function(t) { return t !== this }, this)
-            }
-          }
-
-          Item {
-            visible: root.hasBattery
-            anchors.verticalCenter: parent.verticalCenter
-            implicitWidth: batteryItem.implicitWidth
-            implicitHeight: barWindow.height
-
-            // The charging bolt shows in every style (BatteryIndicator).
-            BatteryIndicator {
-              id: batteryItem
-              objectName: "battery"
+            Item {
+              visible: root.showBluetooth && (android.hosted ? android.value("bluetoothEnabled") === true : !!root.btAdapter && root.btAdapter.enabled)
               anchors.verticalCenter: parent.verticalCenter
-              style: root.batteryStyle
-              percent: root.batteryPercent
-              charging: root.charging
-              full: android.hosted ? android.value("full") === true : root.hasBattery && root.battery.state === UPowerDeviceState.FullyCharged
-              foreground: root.foreground
-              background: root.background
-              urgent: root.urgent
-              fontFamily: root.fontFamily
-              iconPx: Style.font.iconLarge
-              textPx: Style.font.body
-              barSize: root.barSize
-            }
+              implicitWidth: bluetoothGlyph.implicitWidth
+              implicitHeight: barWindow.height
 
-            // Omarchy's power panel, unseen but for its popup.
-            Loader {
-              id: powerPanel
-              anchors.fill: parent
-              active: root.cardsOnTap && !android.hosted
-              source: "file://" + root.omarchyPath + "/shell/plugins/panels/power/Panel.qml"
-              onLoaded: { item.bar = root; item.opacity = 0 }
-            }
-
-            // With bar.cardsOnTap, a tap opens the card; a pull opens quick settings.
-            MouseArea {
-              anchors.fill: parent
-              anchors.leftMargin: -Style.space(8)
-              anchors.rightMargin: -Style.space(8)
-              enabled: root.cardsOnTap
-              property real pressY: 0
-              property bool pulled: false
-              onPressed: function(mouse) { pressY = mouse.y; pulled = false }
-              onPositionChanged: function(mouse) {
-                if (!pulled && mouse.y - pressY > Style.space(14)) { pulled = true; root.openQuickSettings() }
+              StatusGlyph {
+                id: bluetoothGlyph
+                text: root.bluetoothConnected ? "󰂱" : "󰂯"
               }
-              onClicked: if (!pulled) root.toggleStatusCard(powerPanel.item)
-              function triggerPress(button) { root.toggleStatusCard(powerPanel.item) }
-              Component.onCompleted: root.clickTargets = root.clickTargets.concat([this])
-              Component.onDestruction: root.clickTargets = root.clickTargets.filter(function(t) { return t !== this }, this)
+
+              // Omarchy's bluetooth panel, unseen but for its popup.
+              Loader {
+                id: bluetoothPanel
+                anchors.fill: parent
+                active: root.cardsOnTap && !android.hosted
+                source: "file://" + root.omarchyPath + "/shell/plugins/panels/bluetooth/Panel.qml"
+                onLoaded: { item.bar = root; item.opacity = 0 }
+              }
+
+              // With bar.cardsOnTap, a tap opens the card; a pull opens quick settings.
+              MouseArea {
+                anchors.fill: parent
+                anchors.leftMargin: -Style.space(8)
+                anchors.rightMargin: -Style.space(8)
+                enabled: root.cardsOnTap
+                property real pressY: 0
+                property bool pulled: false
+                onPressed: function(mouse) { pressY = mouse.y; pulled = false }
+                onPositionChanged: function(mouse) {
+                  if (!pulled && mouse.y - pressY > Style.space(14)) { pulled = true; root.openQuickSettings() }
+                }
+                onClicked: if (!pulled) root.toggleStatusCard(bluetoothPanel.item)
+                function triggerPress(button) { root.toggleStatusCard(bluetoothPanel.item) }
+                Component.onCompleted: root.clickTargets = root.clickTargets.concat([this])
+                Component.onDestruction: root.clickTargets = root.clickTargets.filter(function(t) { return t !== this }, this)
+              }
+            }
+
+            Item {
+              visible: root.showCell && root.cellGlyph !== ""
+              anchors.verticalCenter: parent.verticalCenter
+              implicitWidth: cellRow.implicitWidth
+              implicitHeight: barWindow.height
+
+              Row {
+                id: cellRow
+                spacing: Style.spacing.xs
+                anchors.verticalCenter: parent.verticalCenter
+                opacity: root.cell && root.cell.state === "searching" ? 0.55 : 1
+
+                StatusGlyph { text: root.cellGlyph }
+                Text {
+                  visible: text !== ""
+                  anchors.verticalCenter: parent.verticalCenter
+                  textFormat: Text.PlainText
+                  text: root.cellText
+                  color: root.foreground
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.body
+                  font.bold: true
+                }
+              }
+
+              // The mobile network card (CellularPanel.qml), unseen but for its popup.
+              Loader {
+                id: cellCard
+                anchors.fill: parent
+                active: root.cardsOnTap
+                sourceComponent: CellularPanel { bar: root; glyph: root.cellGlyph; opacity: 0 }
+              }
+
+              // With bar.cardsOnTap, a tap opens the card; a pull opens quick settings.
+              MouseArea {
+                anchors.fill: parent
+                anchors.leftMargin: -Style.space(8)
+                anchors.rightMargin: -Style.space(8)
+                enabled: root.cardsOnTap
+                property real pressY: 0
+                property bool pulled: false
+                onPressed: function(mouse) { pressY = mouse.y; pulled = false }
+                onPositionChanged: function(mouse) {
+                  if (!pulled && mouse.y - pressY > Style.space(14)) { pulled = true; root.openQuickSettings() }
+                }
+                onClicked: if (!pulled && cellCard.item) cellCard.item.toggle()
+                function triggerPress(button) { if (cellCard.item) cellCard.item.toggle() }
+                Component.onCompleted: root.clickTargets = root.clickTargets.concat([this])
+                Component.onDestruction: root.clickTargets = root.clickTargets.filter(function(t) { return t !== this }, this)
+              }
+            }
+
+            Item {
+              visible: root.showWifi && root.networkIcon !== ""
+              anchors.verticalCenter: parent.verticalCenter
+              implicitWidth: networkGlyph.implicitWidth
+              implicitHeight: barWindow.height
+
+              StatusGlyph {
+                id: networkGlyph
+                text: root.networkIcon
+                opacity: root.networkKind === "off" || root.networkKind === "disconnected" ? 0.55 : 1
+              }
+
+              // Omarchy's network panel, unseen but for its popup.
+              Loader {
+                id: networkPanel
+                anchors.fill: parent
+                active: root.cardsOnTap && !android.hosted
+                source: "file://" + root.omarchyPath + "/shell/plugins/panels/network/Panel.qml"
+                onLoaded: { item.bar = root; item.opacity = 0 }
+              }
+
+              // With bar.cardsOnTap, a tap opens the card; a pull opens quick settings.
+              MouseArea {
+                anchors.fill: parent
+                anchors.leftMargin: -Style.space(8)
+                anchors.rightMargin: -Style.space(8)
+                enabled: root.cardsOnTap
+                property real pressY: 0
+                property bool pulled: false
+                onPressed: function(mouse) { pressY = mouse.y; pulled = false }
+                onPositionChanged: function(mouse) {
+                  if (!pulled && mouse.y - pressY > Style.space(14)) { pulled = true; root.openQuickSettings() }
+                }
+                onClicked: if (!pulled) root.toggleStatusCard(networkPanel.item)
+                function triggerPress(button) { root.toggleStatusCard(networkPanel.item) }
+                Component.onCompleted: root.clickTargets = root.clickTargets.concat([this])
+                Component.onDestruction: root.clickTargets = root.clickTargets.filter(function(t) { return t !== this }, this)
+              }
+            }
+
+            Item {
+              visible: root.hasBattery
+              anchors.verticalCenter: parent.verticalCenter
+              implicitWidth: batteryItem.implicitWidth
+              implicitHeight: barWindow.height
+
+              // The charging bolt shows in every style (BatteryIndicator).
+              BatteryIndicator {
+                id: batteryItem
+                objectName: "battery"
+                anchors.verticalCenter: parent.verticalCenter
+                style: root.batteryStyle
+                percent: root.batteryPercent
+                charging: root.charging
+                full: android.hosted ? android.value("full") === true : root.hasBattery && root.battery.state === UPowerDeviceState.FullyCharged
+                foreground: root.foreground
+                background: root.background
+                urgent: root.urgent
+                fontFamily: root.fontFamily
+                iconPx: Style.font.iconLarge
+                textPx: Style.font.body
+                barSize: root.barSize
+              }
+
+              // Omarchy's power panel, unseen but for its popup.
+              Loader {
+                id: powerPanel
+                anchors.fill: parent
+                active: root.cardsOnTap && !android.hosted
+                source: "file://" + root.omarchyPath + "/shell/plugins/panels/power/Panel.qml"
+                onLoaded: { item.bar = root; item.opacity = 0 }
+              }
+
+              // With bar.cardsOnTap, a tap opens the card; a pull opens quick settings.
+              MouseArea {
+                anchors.fill: parent
+                anchors.leftMargin: -Style.space(8)
+                anchors.rightMargin: -Style.space(8)
+                enabled: root.cardsOnTap
+                property real pressY: 0
+                property bool pulled: false
+                onPressed: function(mouse) { pressY = mouse.y; pulled = false }
+                onPositionChanged: function(mouse) {
+                  if (!pulled && mouse.y - pressY > Style.space(14)) { pulled = true; root.openQuickSettings() }
+                }
+                onClicked: if (!pulled) root.toggleStatusCard(powerPanel.item)
+                function triggerPress(button) { root.toggleStatusCard(powerPanel.item) }
+                Component.onCompleted: root.clickTargets = root.clickTargets.concat([this])
+                Component.onDestruction: root.clickTargets = root.clickTargets.filter(function(t) { return t !== this }, this)
+              }
             }
           }
         }
-      }
 
-      // The whole strip is the touch target. A downward pull past a small
-      // threshold opens the sheet; a tap toggles it.
-      MouseArea {
-        id: touch
-        anchors.fill: parent
-        property real pressY: 0
-        property bool pulled: false
-        readonly property real pullThreshold: Style.space(14)
+        // The whole strip is the touch target. A downward pull past a small
+        // threshold opens the sheet; a tap toggles it.
+        MouseArea {
+          id: touch
+          anchors.fill: parent
+          property real pressY: 0
+          property bool pulled: false
+          readonly property real pullThreshold: Style.space(14)
 
-        onPressed: function(mouse) { pressY = mouse.y; pulled = false }
-        onPositionChanged: function(mouse) {
-          if (!pulled && mouse.y - pressY > pullThreshold) {
-            pulled = true
-            root.openQuickSettings()
+          onPressed: function(mouse) { pressY = mouse.y; pulled = false }
+          onPositionChanged: function(mouse) {
+            if (!pulled && mouse.y - pressY > pullThreshold) {
+              pulled = true
+              root.openQuickSettings()
+            }
           }
+          // With bar.cardsOnTap a tap on an empty part does nothing (the items
+          // take their own taps); without it the whole strip toggles quick settings.
+          onClicked: if (!pulled && !root.cardsOnTap) root.toggleQuickSettings()
         }
-        // With bar.cardsOnTap a tap on an empty part does nothing (the items
-        // take their own taps); without it the whole strip toggles quick settings.
-        onClicked: if (!pulled && !root.cardsOnTap) root.toggleQuickSettings()
       }
     }
   }
