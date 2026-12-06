@@ -62,6 +62,12 @@ make_sandbox() {
     local rec="$base/rec"
     mkdir -p "$home/.local/bin" "$home/.config/omdroid" "$home/models" "$rec"
 
+    # The stub is resident only while it is running the chat proxy - the one long-lived process the
+    # harness checks are about. Any other python3 call returns at once, as a real interpreter does:
+    # the session probes `python3 -m pip --version` before it starts the proxy, and letting that
+    # probe inherit the proxy's 60 s sleep made every case take a minute, so the four happy-path
+    # cases overran the runner's 180 s timeout inside check 6 and the ai-mode harness timed out
+    # before it reached the proxy, model-selection and demo-server checks at all.
     cat > "$home/.local/bin/python3" <<'EOF'
 #!/bin/bash
 # Module probes are short commands, not long-lived proxy processes.
@@ -80,9 +86,15 @@ if [ "${1-}" = "-m" ]; then
     esac
 fi
 printf '%s %s\n' "$$" "$*" >> "$TEST_RECORD/proxy.calls"
-printf '%s\n' "$$" > "$TEST_RECORD/proxy.pid"
-printf 'proxy-stub: listening on 8081\n'
-exec sleep 60
+case "$*" in
+    *qwen-demo-server.py*)
+        printf '%s\n' "$$" > "$TEST_RECORD/proxy.pid"
+        printf 'proxy-stub: listening on 8081\n'
+        exec sleep 60
+        ;;
+esac
+printf 'python-stub: %s\n' "$*"
+exit 0
 EOF
     chmod 755 "$home/.local/bin/python3"
 
