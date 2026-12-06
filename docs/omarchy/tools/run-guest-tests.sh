@@ -25,6 +25,7 @@ tests=(
   "session-env:bash $here/session-env-test.sh"
   "xwayland-display:python3 $here/test_xwayland_display.py"
   "backgrounds:bash $here/backgrounds-test.sh"
+  "net-prep:bash $here/net-prep-test.sh"
   "ai-mode:bash $here/ai-mode-test.sh"
   "setup-cache:python3 -m unittest $here/test_setup_cache.py"
   "complete-hook:bash $here/complete-hook-test.sh"
