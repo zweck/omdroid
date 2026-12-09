@@ -1138,3 +1138,24 @@ same mutation gate used by model downloads and reset.
   install loads the system prompt instead of prefilling it. The guest links it into the state directory only when
   the key it computes matches the seed manifest; any mismatch, and every other APK, prefills as before
   (`docs/omarchy/llamacpp-backend.md`, "The baked prefix seed").
+
+## 18. Agent device tool (guest -> host)
+
+A second agent tool, `device`, acts on the phone (`docs/omarchy/device-tools.md`). It is a host/guest interface
+of its own, so neither side changes the frame or the action set alone.
+
+- Endpoint: the host publishes the abstract socket name in `<prefix>/tmp/omarchy-runtime/omdroid-device-endpoint`,
+  which the guest reads as `/run/user/1000/omdroid-device-endpoint` through the `XDG_RUNTIME_DIR` bind mount.
+  `TensorFoldActivity` starts `DeviceBridge` in `onCreate` and republishes the file after `SessionPrep` wipes the
+  runtime directory; the listener stops with the activity.
+- Frame: 4-byte big-endian length + UTF-8 JSON, one request per connection. Request
+  `{"v":1,"id":"<uuid>","action":"...","args":{...}}`; reply `{"v":1,"id":"...","ok":true,"result":{...}}` or
+  `{"v":1,"id":"...","ok":false,"error":"...","message":"..."}`. Request at most 64 KiB, reply at most 256 KiB.
+- Security is the kernel credential: the listener drops a connection whose `peerCredentials.uid` is not the app's
+  uid. The socket is abstract because that crosses the PRoot pathname boundary; the name is not a secret.
+- The guest waits 15 s and the host answers within 10 s (a main-thread budget). A missing or empty endpoint file,
+  a dead socket, a slow answer or an unparseable reply are tool errors (`bridge_unavailable`, `timeout`,
+  `bad_reply`) the model reads; the run continues.
+- The call takes the shell tool's approval path: validation, a `command_request` carrying `tool: "device"`, then
+  approve/auto runs it and deny/timeout/stop never contacts the app. Activity launches (`open_app`, `open_url`,
+  `share`, `open_settings`) require the chat activity to be resumed and answer `not_foreground` otherwise.
