@@ -325,9 +325,15 @@ assert by_path["Qwen3.5-9B-MLX-4bit"]["status"] == "verified-adreno840"
 qwen4 = by_path["Qwen4-35B-A3B-UD-IQ2_XXS-GGUF"]
 assert qwen4.get("backend") == "llamacpp" and qwen4["status"] == "untested", qwen4
 assert all(m.get("backend", "tensorfold") == "tensorfold" for m in models if m is not qwen4)
+# The engine window comes from this field and nowhere else: the proxy sends the whole history and
+# llama-server enforces -c. It must leave room for history beyond one reply (max_tokens is 4096),
+# or the first real conversation hits exceed_context_size_error.
+context = qwen4.get("context")
+assert isinstance(context, int) and context >= 8192, (
+    "Qwen4 declares context %r; the window must hold at least two maximum replies (2 x 4096)" % (context,))
 PY
 then
-    pass "9. models.json valid with Qwen3.5-2B (expected), Qwen3.5-9B (verified-adreno840) and Qwen4 GGUF (llamacpp, untested)"
+    pass "9. models.json valid with Qwen3.5-2B (expected), Qwen3.5-9B (verified-adreno840) and Qwen4 GGUF (llamacpp, untested) with a catalogue context beyond two replies"
 else
     bad "9. models.json schema or entries invalid"
 fi

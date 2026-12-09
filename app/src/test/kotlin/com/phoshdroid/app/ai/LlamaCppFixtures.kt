@@ -13,7 +13,7 @@ internal object LlamaCppFixtures {
 
     fun entry(
         pager: MoePagerSpec = MoePagerSpec(pool = 64, bias = 0.005, readers = 4, overlap = true),
-        context: Int = 4096,
+        context: Int = 32768,
         ubatch: Int = 8,
         files: List<ModelFileSpec> =
             listOf(
@@ -72,7 +72,7 @@ internal object LlamaCppFixtures {
                 add("\"status\": \"untested\"")
                 add("\"licence\": \"Apache-2.0\"")
                 add("\"model_file\": \"$modelFile\"")
-                add("\"context\": 4096")
+                add("\"context\": 32768")
                 if (withPager) add("\"pager\": {\"pool\": 64, \"bias\": 0.005, \"readers\": 4}")
                 if (withFiles) {
                     add("\"repo\": \"o/G-GGUF\"")

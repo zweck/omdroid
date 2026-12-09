@@ -735,6 +735,63 @@ class DeviceThroughTheProxy(RuntimeDirCase):
         self.assertEqual(self.events_of(events, "agent_done")[-1]["reason"], "completed")
 
 
+def catalogue_contexts():
+    """`context` per catalogue entry, from the guest overlay copy the engine is pinned against."""
+    document = json.loads((AI / "models.json").read_text())
+    return {entry["id"]: entry.get("context") for entry in document["models"]}
+
+
+class ContextWindowFromTheCatalogue(unittest.TestCase):
+    """The window a conversation gets is the catalogue's `context`, and no turn is dropped in front of it.
+
+    `Handler._build_upstream_messages` is the one history assembler: the plain stream
+    (`/api/chat/stream`) and the agent loop both call it, and it sends every stored message and lets
+    llama-server enforce `-c`. So the only thing that caps a conversation is the catalogue value, and
+    that value must hold a conversation well past the old 4096-token choice plus one maximum reply.
+    """
+
+    def reply_cap(self):
+        # The proxy's own clamp (parse_max_tokens), not a copy of its number: 4096 today.
+        return qds.parse_max_tokens(10 ** 9)
+
+    def test_history_past_4096_tokens_reaches_the_engine_whole(self):
+        messages = []
+        words = 0
+        for turn in range(12):
+            content = " ".join("w%04d" % (turn * 500 + i) for i in range(500))
+            words += 500
+            role = "user" if turn % 2 == 0 else "assistant"
+            messages.append({"type": role, "role": role, "content": content, "ts": "2026-01-01T00:00:00.000Z"})
+        # Every whitespace word is at least one token, so `words` is a lower bound on the real count.
+        self.assertGreater(words, 4096, "the probe conversation must be well past the old 4096-token cap")
+
+        chat = {"system": "You are concise.", "messages": messages}
+        # Unbound on purpose: the method only reads the module's prompt and formatting helpers.
+        upstream = qds.Handler._build_upstream_messages(object.__new__(qds.Handler), chat)
+
+        self.assertEqual(len(upstream), len(messages) + 1, "a message was dropped from the prompt")
+        self.assertEqual(upstream[0], {"role": "system", "content": "You are concise."})
+        for sent, stored in zip(upstream[1:], messages):
+            self.assertEqual(sent["role"], stored["role"])
+            self.assertEqual(sent["content"], stored["content"], "history was truncated before the engine")
+
+        for model_id, context in catalogue_contexts().items():
+            if context is None:
+                continue
+            self.assertGreaterEqual(
+                context, words + self.reply_cap(),
+                "%s declares context %d: too small for %d tokens of history plus a %d-token reply"
+                % (model_id, context, words, self.reply_cap()))
+
+    def test_the_catalogue_context_is_not_the_reply_cap(self):
+        contexts = {model: value for model, value in catalogue_contexts().items() if value is not None}
+        self.assertEqual(len(contexts), 1, "exactly one catalogue entry declares a llama.cpp context")
+        model_id, context = next(iter(contexts.items()))
+        self.assertEqual(4096, self.reply_cap())
+        # A window equal to the reply cap leaves no room for history at all: -c and max_tokens are
+        # different numbers and the catalogue must not conflate them.
+        self.assertGreaterEqual(context, 2 * self.reply_cap(),
+                                "%s conflates the engine context with one maximum reply" % model_id)
 
 
 def write_shim(path, body):
@@ -916,7 +973,13 @@ exec /usr/bin/getconf "$@"
         docked = lambda t: t.replace("arg=-t\narg=4", "arg=-t\narg=6\narg=-C\narg=c0\narg=--cpu-strict\narg=1")
         self.assertIn("arg=--cpu-strict", docked(GOLDEN.read_text()))
         self.assertEqual(key(docked), base, "a docked start keeps the state the handheld start saved")
-        self.assertNotEqual(key(lambda t: t.replace("arg=-c\narg=4096", "arg=-c\narg=2048")), base)
+        golden = GOLDEN.read_text()
+        context = re.search(r"\narg=-c\narg=(\d+)\n", golden).group(1)
+        # A different window is a different prefill. Read the value out of the golden instead of
+        # hard-coding it, so the fixture can follow the shipped catalogue without breaking this.
+        self.assertNotEqual(
+            key(lambda t: t.replace("arg=-c\narg=%s" % context, "arg=-c\narg=%d" % (int(context) // 2))), base,
+            "a different context window must not meet the saved state")
         self.assertNotEqual(key(lambda t: t.replace("GGML_MOE_BIAS=0.005", "GGML_MOE_BIAS=0.02")), base,
                             "the bias reroutes experts, so it changes what a prefill computes")
         self.gguf.write_bytes(b"GGUF, but another file")
