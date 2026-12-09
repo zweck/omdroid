@@ -2652,6 +2652,85 @@ for pip_case in pip-bootstrap pip-partial-retry pip-bootstrap-fails; do
     fi
 done
 
+# 40. The agent prompt teaches both tools: shell for the guest and device for the phone.
+if "$host_python" - "$proxy_copy" <<'PY'
+import importlib.util, sys
+
+spec = importlib.util.spec_from_file_location("qds_device_prompt", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+
+prompt = mod.build_system_prompt("Owner rule.", agent_mode=True)
+assert prompt.startswith("Owner rule.\n\n"), "the owner system prompt stays in front"
+assert '"tool": "shell"' in prompt, "the shell schema is taught"
+assert '"tool": "device"' in prompt, "the device schema is taught"
+for action in mod.DEVICE_ACTIONS:
+    assert "  %s " % action in prompt, action
+for phrase in ('"args"', '"why"', "approval card", "com.android.settings", "Use shell for the Linux guest"):
+    assert phrase in prompt, phrase
+plain = mod.build_system_prompt("Be terse.", agent_mode=False)
+assert plain == "Be terse." and "device" not in plain
+# The prompt's device example is the schema the parser accepts.
+parsed = mod.parse_agent_reply(
+    '```json\n{"tool": "device", "action": "open_app", "args": {"package": "com.android.settings"},'
+    ' "why": "Open Settings"}\n```')
+assert parsed["tool"] == "device" and parsed["device"]["action"] == "open_app", parsed
+assert parsed["reason"] == "Open Settings" and parsed["command"] is None, parsed
+PY
+then
+    pass "40. the agent prompt teaches the shell tool and all 12 device actions with why and the approval card"
+else
+    bad "40. the agent prompt does not teach both tools"
+fi
+
+# 41. A device call persists as a device tool message and rebuilds through _build_upstream_messages.
+if HOME="$work/device-store-home" "$host_python" - "$proxy_copy" <<'PY'
+import importlib.util, sys
+
+spec = importlib.util.spec_from_file_location("qds_device_store", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+
+store = mod.ChatStore()
+chat_id = store.create(title="Device")["id"]
+store.append_message(chat_id, "user", "Open Settings")
+store.append_message(
+    chat_id, "tool",
+    command='device: open_app {"package":"com.android.settings"}',
+    output='{"ok": true, "result": {"package": "com.android.settings", "label": "Settings"}}',
+    status="ok", approval="approve", cwd="", protocol="json_tool", reason="Open Settings",
+    tool="device", action="open_app", args={"package": "com.android.settings"},
+)
+chat = store.get(chat_id)
+tool = [m for m in chat["messages"] if m.get("type") == "tool"][0]
+assert tool["tool"] == "device" and tool["action"] == "open_app", tool
+assert tool["args"] == {"package": "com.android.settings"}, tool
+
+upstream = mod.Handler._build_upstream_messages(None, chat, agent_mode=True)
+assert upstream[0]["role"] == "system" and '"tool": "device"' in upstream[0]["content"]
+calls = [m["content"] for m in upstream if m["role"] == "assistant" and '"tool": "device"' in m["content"]]
+assert len(calls) == 1, [m["role"] for m in upstream]
+assert '"action": "open_app"' in calls[0] and '"why": "Open Settings"' in calls[0], calls[0]
+results = [m["content"] for m in upstream if m["role"] == "user" and "Device action open_app executed" in m["content"]]
+assert len(results) == 1, [m["content"] for m in upstream]
+assert "Settings" in results[0], results[0]
+
+# A denied or failed device call reads differently to the model, and never as success.
+denied = mod.format_tool_result_for_model(
+    {"tool": "device", "action": "open_app", "status": "denied", "approval": "deny",
+     "output": "The user denied this device action."})
+assert "denied" in denied and "Do not retry" in denied, denied
+failed = mod.format_tool_result_for_model(
+    {"tool": "device", "action": "torch", "status": "error",
+     "output": '{"ok": false, "error": "bridge_unavailable"}'})
+assert "Device action torch failed" in failed and "bridge_unavailable" in failed, failed
+PY
+then
+    pass "41. a device call persists and rebuilds through _build_upstream_messages with its result, deny and error"
+else
+    bad "41. the device call does not round-trip through the upstream message builder"
+fi
+
 if [ "$fail" -eq 0 ]; then
     echo "VERDICT: PASS"
     exit 0

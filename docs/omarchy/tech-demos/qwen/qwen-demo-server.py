@@ -31,6 +31,7 @@ import signal
 import socket
 import socketserver
 import stat
+import struct
 import subprocess
 import tempfile
 import threading
@@ -51,6 +52,59 @@ CHAT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 TOOL_STATUSES = ("ok", "error", "denied", "stopped")
 TOOL_APPROVALS = ("approve", "auto", "deny", "timeout", "stopped", "policy")
 TOOL_PROTOCOLS = ("json_tool", "sh_fence")
+
+# The agent's device tool: the app publishes an abstract socket name here, and the proxy sends
+# one length-prefixed JSON frame per action. Same transport as the IME bridge.
+DEVICE_ENDPOINT_NAME = "omdroid-device-endpoint"
+DEVICE_TIMEOUT_S = 15.0
+DEVICE_MAX_REQUEST = 65536
+DEVICE_MAX_REPLY = 262144
+DEVICE_MAX_TEXT = 8192
+DEVICE_MAX_URL = 2048
+DEVICE_MAX_TITLE = 128
+DEVICE_MAX_BODY = 1024
+DEVICE_MAX_SUBJECT = 200
+DEVICE_MAX_PACKAGE = 255
+DEVICE_ACTIONS = (
+    "device_info",
+    "list_apps",
+    "open_app",
+    "open_url",
+    "share",
+    "clipboard_get",
+    "clipboard_set",
+    "notify",
+    "volume",
+    "torch",
+    "vibrate",
+    "open_settings",
+)
+DEVICE_VOLUME_STREAMS = ("media", "ring", "alarm", "call")
+DEVICE_SETTINGS_PAGES = (
+    "wifi",
+    "bluetooth",
+    "battery",
+    "apps",
+    "display",
+    "sound",
+    "location",
+    "data_usage",
+    "notifications",
+)
+DEVICE_ARG_KEYS = {
+    "device_info": frozenset(),
+    "list_apps": frozenset(),
+    "open_app": frozenset({"package", "query"}),
+    "open_url": frozenset({"url"}),
+    "share": frozenset({"text", "subject"}),
+    "clipboard_get": frozenset(),
+    "clipboard_set": frozenset({"text"}),
+    "notify": frozenset({"title", "body"}),
+    "volume": frozenset({"stream", "percent"}),
+    "torch": frozenset({"on"}),
+    "vibrate": frozenset({"ms"}),
+    "open_settings": frozenset({"page"}),
+}
 
 AGENT_MAX_STEPS = 6
 AGENT_COMMAND_TIMEOUT_S = 60.0
@@ -91,31 +145,58 @@ _ROOT_BROKER_UNAUTH_LOGGED = False
 NOTICE_PROSE_AND_COMMAND = "the model replied with text and a command; nothing was run"
 NOTICE_MULTIPLE_FENCES = "the model replied with multiple fenced blocks; nothing was run"
 AGENT_SYSTEM_PROMPT = (
-    "You can talk, and you can run commands on this phone's Linux guest. Decide which, per message.\n"
+    "You can talk, and you can act: run commands on this phone's Linux guest, or work the phone\n"
+    "itself. Decide which, per message.\n"
     "\n"
     "THE DECISION comes first, before anything else:\n"
     "- conversation (a greeting, thanks, small talk, an opinion, an explanation, a question about\n"
     "  yourself or about this chat) -> answer in plain prose, with NO tool block.\n"
-    "- machine work (the user wants something looked at, changed, installed, started or run on this\n"
-    "  device) -> reply with exactly one tool block.\n"
+    "- machine work in the guest (the user wants something looked at, changed, installed, started\n"
+    "  or run on the Linux side) -> reply with exactly one shell tool block.\n"
+    "- a phone action (open an app or a settings page, volume, torch, clipboard, share, notify,\n"
+    "  vibrate) -> reply with exactly one device tool block.\n"
     "When in doubt, choose prose. A needless tool call costs the user an approval dialog; a prose\n"
-    "answer costs nothing. If you can answer from general knowledge, answer. Only reach for the shell\n"
-    "when the answer depends on this machine.\n"
+    "answer costs nothing. If you can answer from general knowledge, answer. Only reach for a tool\n"
+    "when the answer depends on this machine or on this phone.\n"
     "\n"
-    "Tool schema:\n"
+    "Two tool schemas, one per tool:\n"
+    "shell, for the Linux guest:\n"
     '{"tool": "shell", "command": "<one shell command>", "root": true, "why": "<short reason>"}\n'
-    '- tool: must be "shell".\n'
     "- command: required non-empty string with one shell command (or short script). It runs as the\n"
     "  unprivileged user omarchy, in their home directory.\n"
     '- root: optional boolean, normally omitted. Set true only for a command that needs administrator\n'
     "  rights (installing packages, writing outside your home, system services). A root command always\n"
     "  asks the user first and can never be auto-run.\n"
     "- why: optional short reason.\n"
+    "device, for the phone itself:\n"
+    '{"tool": "device", "action": "<action>", "args": {<its args>}, "why": "<short reason>"}\n'
+    "- action and args, exactly these and no others:\n"
+    '  device_info {}    battery, storage, memory, network, ringer, volume, screen, time\n'
+    '  list_apps {}      apps you can open: package and label\n'
+    '  open_app {"package": "..."} or {"query": "label words"}   exactly one of the two\n'
+    '  open_url {"url": "https://..."}   http or https only\n'
+    '  share {"text": "...", "subject": "..."}\n'
+    "  clipboard_get {}  the clipboard text\n"
+    '  clipboard_set {"text": "..."}\n'
+    '  notify {"title": "...", "body": "..."}\n'
+    '  volume {"stream": "media", "percent": 0-100}   stream: media, ring, alarm, call\n'
+    '  torch {"on": true}   the camera light; false turns it off\n'
+    '  vibrate {"ms": 1-5000}\n'
+    '  open_settings {"page": "wifi"}   page: wifi, bluetooth, battery, apps, display, sound,\n'
+    '                                   location, data_usage, notifications\n'
+    "- why: required on a device call, a short reason the user reads on the approval card. Every\n"
+    "  device call asks the user before it runs, exactly like a shell command.\n"
     "\n"
-    "How to call it: reply with ONLY ONE ```json fenced block containing that JSON object, with NO text\n"
+    "How to call it: reply with ONLY ONE ```json fenced block containing one tool object, with NO text\n"
     "before or after it and NO second fence. Any prose outside the fence means nothing is run.\n"
     "\n"
     "Rules:\n"
+    "- Use shell for the Linux guest and device for the phone. Never claim you did something you\n"
+    "  have no result for: every call comes back as a result or an error, and a call with no result\n"
+    "  did not happen.\n"
+    "- One tool block per reply, with nothing outside the fence and no second fence.\n"
+    "- Do not chain calls: after a tool result, answer in prose unless another call is genuinely\n"
+    "  needed.\n"
     "- Never put sudo inside command. A command containing sudo or touching /etc/phoshdroid without\n"
     '  "root": true is blocked; ask with "root": true instead and keep the command itself free of sudo.\n'
     "- Command output is returned to you. Act on it; do not repeat it verbatim.\n"
@@ -159,6 +240,18 @@ AGENT_SYSTEM_PROMPT = (
     "Assistant:\n"
     "```json\n"
     '{"tool": "shell", "command": "df -h", "why": "Check available disk space"}\n'
+    "```\n"
+    "\n"
+    "User: Open the Settings app\n"
+    "Assistant:\n"
+    "```json\n"
+    '{"tool": "device", "action": "open_app", "args": {"package": "com.android.settings"}, "why": "Open Settings"}\n'
+    "```\n"
+    "\n"
+    "User: Set the media volume to 30 percent\n"
+    "Assistant:\n"
+    "```json\n"
+    '{"tool": "device", "action": "volume", "args": {"stream": "media", "percent": 30}, "why": "Lower the media volume"}\n'
     "```\n"
     "\n"
     "User: Install htop\n"
@@ -268,16 +361,161 @@ def _reject_json_constant(val):
     raise ValueError("non-standard JSON constant: %s" % val)
 
 
-def _parse_json_tool_call(body):
-    """Strictly parse a ```json fence body as a v2 shell tool call.
+class _DeviceArgError(Exception):
+    """One device action's argument failed validation; code is the tool_error the model sees."""
 
-    Accepts only a strict JSON object with keys {"tool", "command"} (optional
-    "why" string or null, optional "root" boolean), tool == "shell", and a
-    non-empty string command. Returns (status, command, reason, root).
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
+def _device_token(args, key, limit):
+    if key not in args:
+        raise _DeviceArgError("missing_arg", "missing arg: %s" % key)
+    value = args[key]
+    if not isinstance(value, str):
+        raise _DeviceArgError("invalid_arg", "%s must be a string" % key)
+    text = value.strip()
+    if not text:
+        raise _DeviceArgError("invalid_arg", "%s must not be empty" % key)
+    if len(text) > limit:
+        raise _DeviceArgError("invalid_arg", "%s is longer than %d characters" % (key, limit))
+    return text
+
+
+def _device_text(args, key, limit, allow_empty=False):
+    if key not in args:
+        raise _DeviceArgError("missing_arg", "missing arg: %s" % key)
+    value = args[key]
+    if not isinstance(value, str):
+        raise _DeviceArgError("invalid_arg", "%s must be a string" % key)
+    if not allow_empty and not value.strip():
+        raise _DeviceArgError("invalid_arg", "%s must not be empty" % key)
+    if len(value) > limit:
+        raise _DeviceArgError("invalid_arg", "%s is longer than %d characters" % (key, limit))
+    return value
+
+
+def _device_int(args, key, low, high):
+    if key not in args:
+        raise _DeviceArgError("missing_arg", "missing arg: %s" % key)
+    value = args[key]
+    # bool is an int in Python; the wire schema allows a JSON boolean only where documented.
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise _DeviceArgError("invalid_arg", "%s must be an integer" % key)
+    if value < low or value > high:
+        raise _DeviceArgError("invalid_arg", "%s must be between %d and %d" % (key, low, high))
+    return value
+
+
+def _device_flag(args, key):
+    if key not in args:
+        raise _DeviceArgError("missing_arg", "missing arg: %s" % key)
+    if not isinstance(args[key], bool):
+        raise _DeviceArgError("invalid_arg", "%s must be a boolean" % key)
+    return args[key]
+
+
+def _device_enum(args, key, allowed):
+    text = _device_token(args, key, 32).lower()
+    if text not in allowed:
+        raise _DeviceArgError("invalid_arg", "%s must be one of %s" % (key, ", ".join(allowed)))
+    return text
+
+
+def _device_url(args):
+    url = _device_token(args, "url", DEVICE_MAX_URL)
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme.lower() not in ("http", "https") or not parts.netloc:
+        raise _DeviceArgError("bad_url", "url must be an absolute http or https URL")
+    return url
+
+
+def _device_build_args(action, args):
+    out = {}
+    if action in ("device_info", "list_apps", "clipboard_get"):
+        return out
+    if action == "open_app":
+        has_package = "package" in args
+        has_query = "query" in args
+        if has_package == has_query:
+            raise _DeviceArgError("invalid_args", "open_app needs exactly one of package or query")
+        if has_package:
+            out["package"] = _device_token(args, "package", DEVICE_MAX_PACKAGE)
+        else:
+            out["query"] = _device_token(args, "query", DEVICE_MAX_PACKAGE)
+    elif action == "open_url":
+        out["url"] = _device_url(args)
+    elif action == "share":
+        out["text"] = _device_text(args, "text", DEVICE_MAX_TEXT)
+        if "subject" in args:
+            out["subject"] = _device_text(args, "subject", DEVICE_MAX_SUBJECT)
+    elif action == "clipboard_set":
+        out["text"] = _device_text(args, "text", DEVICE_MAX_TEXT, allow_empty=True)
+    elif action == "notify":
+        out["title"] = _device_text(args, "title", DEVICE_MAX_TITLE)
+        out["body"] = _device_text(args, "body", DEVICE_MAX_BODY, allow_empty=True) if "body" in args else ""
+    elif action == "volume":
+        out["stream"] = _device_enum(args, "stream", DEVICE_VOLUME_STREAMS)
+        out["percent"] = _device_int(args, "percent", 0, 100)
+    elif action == "torch":
+        out["on"] = _device_flag(args, "on")
+    elif action == "vibrate":
+        out["ms"] = _device_int(args, "ms", 1, 5000)
+    elif action == "open_settings":
+        out["page"] = _device_enum(args, "page", DEVICE_SETTINGS_PAGES)
+    return out
+
+
+def validate_device_args(action, args):
+    """Validate one device action's arguments.
+
+    Returns (code, normalized_args, message): code is "ok" with the normalized
+    (trimmed, defaulted) argument dict, or an error code the model is shown as a
+    tool_error. The schema is closed: unknown actions and unexpected keys never
+    reach the app.
+    """
+    if action not in DEVICE_ACTIONS:
+        return "unknown_action", None, "unknown device action: %s" % action
+    if not isinstance(args, dict):
+        return "invalid_args", None, "args must be a JSON object"
+    extra = set(args.keys()) - DEVICE_ARG_KEYS[action]
+    if extra:
+        return "invalid_args", None, "unexpected arg(s) for %s: %s" % (action, ", ".join(sorted(extra)))
+    try:
+        return "ok", _device_build_args(action, args), None
+    except _DeviceArgError as error:
+        return error.code, None, str(error)
+
+
+_INVALID_WHY = object()
+
+
+def _tool_reason(obj):
+    """The optional "why" string, None when absent, or _INVALID_WHY when it is not a string."""
+    if "why" not in obj or obj["why"] is None:
+        return None
+    if not isinstance(obj["why"], str):
+        return _INVALID_WHY
+    return obj["why"].strip() or None
+
+
+def _parse_json_tool_call(body):
+    """Strictly parse a ```json fence body as a tool call.
+
+    Two tools share the fence: the guest shell ({"tool":"shell","command":...},
+    optional "root") and the phone ({"tool":"device","action":...,"args":{...}}).
+    The device schema is closed here too: an unknown action or illegal argument
+    still parses as a tool attempt and is answered with a tool_error, never run.
+
+    Returns (status, call, reason). call is None unless status is "ok", and then:
+      {"tool": "shell", "command": str, "root": bool}
+      {"tool": "device", "action": str, "args": dict}
+      {"tool": "device", "action": str, "args": dict, "error": code, "message": msg}
     """
     raw = str(body or "").strip()
     if not raw:
-        return "invalid_json", None, None, False
+        return "invalid_json", None, None
     try:
         obj = json.loads(
             raw,
@@ -285,29 +523,50 @@ def _parse_json_tool_call(body):
             parse_constant=_reject_json_constant,
         )
     except Exception:
-        return "invalid_json", None, None, False
+        return "invalid_json", None, None
     if not isinstance(obj, dict):
-        return "not_object", None, None, False
+        return "not_object", None, None
     keys = set(obj.keys())
-    if not ({"tool", "command"} <= keys <= {"tool", "command", "why", "root"}):
-        return "invalid_keys", None, None, False
     tool = obj.get("tool")
-    if not isinstance(tool, str) or tool != "shell":
-        return "wrong_tool", None, None, False
-    cmd = obj.get("command")
-    if not isinstance(cmd, str) or not cmd.strip():
-        return "empty_command", None, None, False
-    reason = None
-    if "why" in obj and obj["why"] is not None:
-        if not isinstance(obj["why"], str):
-            return "invalid_why", None, None, False
-        reason = obj["why"].strip() or None
-    root = False
-    if "root" in obj:
-        if not isinstance(obj["root"], bool):
-            return "invalid_root", None, None, False
-        root = obj["root"]
-    return "ok", cmd.strip(), reason, root
+    if not isinstance(tool, str):
+        return "wrong_tool", None, None
+    if tool == "shell":
+        if not ({"tool", "command"} <= keys <= {"tool", "command", "why", "root"}):
+            return "invalid_keys", None, None
+        cmd = obj.get("command")
+        if not isinstance(cmd, str) or not cmd.strip():
+            return "empty_command", None, None
+        reason = _tool_reason(obj)
+        if reason is _INVALID_WHY:
+            return "invalid_why", None, None
+        root = False
+        if "root" in obj:
+            if not isinstance(obj["root"], bool):
+                return "invalid_root", None, None
+            root = obj["root"]
+        return "ok", {"tool": "shell", "command": cmd.strip(), "root": root}, reason
+    if tool == "device":
+        if not ({"tool", "action"} <= keys <= {"tool", "action", "args", "why"}):
+            return "invalid_keys", None, None
+        action = obj.get("action")
+        if not isinstance(action, str) or not action.strip():
+            return "invalid_action", None, None
+        reason = _tool_reason(obj)
+        if reason is _INVALID_WHY:
+            return "invalid_why", None, None
+        action = action.strip()
+        args = obj.get("args", {})
+        code, normalized, message = validate_device_args(action, args)
+        call = {
+            "tool": "device",
+            "action": action,
+            "args": normalized if code == "ok" else (args if isinstance(args, dict) else {}),
+        }
+        if code != "ok":
+            call["error"] = code
+            call["message"] = message
+        return "ok", call, reason
+    return "wrong_tool", None, None
 
 
 def parse_agent_reply(text):
@@ -371,7 +630,7 @@ def parse_agent_reply(text):
 
     has_prose = any(line.strip() for line in outside_lines)
 
-    def _result(command=None, protocol=None, reason=None, notice=None, reject_reason=None, protocol_violation=None, root=False):
+    def _result(command=None, protocol=None, reason=None, notice=None, reject_reason=None, protocol_violation=None, root=False, tool=None, device=None, device_error=None):
         return {
             "command": command,
             "protocol": protocol,
@@ -382,28 +641,43 @@ def parse_agent_reply(text):
             "has_prose": has_prose,
             "reject_reason": reject_reason,
             "protocol_violation": protocol_violation,
+            "tool": tool,
+            "device": device,
+            "device_error": device_error,
         }
 
     def _classify_fence(fence):
         if fence["info_extra"]:
-            return None, None, None, False, "info_extra"
+            return {"proto": None, "reject": "info_extra"}
         if fence["lang"] == "json":
-            st, cmd, why, root = _parse_json_tool_call(fence["body"])
-            if st == "ok":
-                return "json_tool", cmd, why, root, None
-            return None, None, None, False, st
+            st, call, why = _parse_json_tool_call(fence["body"])
+            if st != "ok" or call is None:
+                return {"proto": None, "reject": st}
+            if call["tool"] == "device":
+                entry = {"proto": "json_tool", "tool": "device", "reason": why}
+                if "error" in call:
+                    entry["device_error"] = {
+                        "action": call["action"],
+                        "args": call["args"],
+                        "error": call["error"],
+                        "message": call["message"],
+                    }
+                else:
+                    entry["device"] = {"action": call["action"], "args": call["args"]}
+                return entry
+            return {"proto": "json_tool", "tool": "shell", "command": call["command"], "root": call["root"], "reason": why}
         if fence["lang"] == "sh":
             cmd = fence["body"].strip()
             if cmd:
-                return "sh_fence", cmd, None, False, None
-            return None, None, None, False, "empty_sh"
-        return None, None, None, False, "non_tool_lang"
+                return {"proto": "sh_fence", "tool": "shell", "command": cmd}
+            return {"proto": None, "reject": "empty_sh"}
+        return {"proto": None, "reject": "non_tool_lang"}
 
     if not fences:
         return _result()
 
     classified = [_classify_fence(f) for f in fences]
-    has_command_fence = any(proto is not None for proto, _, _, _, _ in classified)
+    has_command_fence = any(entry.get("proto") is not None for entry in classified)
 
     if len(fences) >= 2:
         if has_command_fence:
@@ -414,16 +688,24 @@ def parse_agent_reply(text):
             )
         return _result(reject_reason="multiple_non_tool_fences")
 
-    proto, cmd, why, root, rej = classified[0]
-    if proto is None:
-        return _result(reject_reason=rej)
+    entry = classified[0]
+    if entry.get("proto") is None:
+        return _result(reject_reason=entry.get("reject"))
     if has_prose:
         return _result(
             notice=NOTICE_PROSE_AND_COMMAND,
             reject_reason="prose_with_command",
             protocol_violation="prose_with_command",
         )
-    return _result(command=cmd, protocol=proto, reason=why, root=root)
+    return _result(
+        command=entry.get("command"),
+        protocol=entry["proto"],
+        reason=entry.get("reason"),
+        root=bool(entry.get("root")),
+        tool=entry.get("tool", "shell"),
+        device=entry.get("device"),
+        device_error=entry.get("device_error"),
+    )
 
 
 extract_shell_command = parse_agent_reply
@@ -956,6 +1238,131 @@ def run_shell_command(
     }
 
 
+def device_endpoint_path(env=None):
+    """Where the app publishes its device socket name (inside the guest runtime dir)."""
+    environ = os.environ if env is None else env
+    runtime_dir = environ.get("XDG_RUNTIME_DIR") or "/run/user/1000"
+    return os.path.join(runtime_dir, DEVICE_ENDPOINT_NAME)
+
+
+def device_display_command(action, args):
+    """One-line rendering of a device call for the approval card and the chat store."""
+    try:
+        rendered = json.dumps(args or {}, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    except Exception:
+        rendered = "{}"
+    line = "device: %s %s" % (action or "", rendered)
+    if len(line) > 300:
+        line = line[:299] + "\u2026"
+    return line
+
+
+def device_result_text(reply):
+    """The tool output the model reads: a self-describing, bounded JSON document."""
+    if not isinstance(reply, dict):
+        reply = {"ok": False, "error": "bad_reply", "message": "the app returned no reply"}
+    if reply.get("ok") is True:
+        body = {"ok": True, "result": reply.get("result") if isinstance(reply.get("result"), dict) else {}}
+    else:
+        body = {
+            "ok": False,
+            "error": str(reply.get("error") or "failed"),
+            "message": str(reply.get("message") or ""),
+        }
+        if isinstance(reply.get("candidates"), list):
+            body["candidates"] = reply["candidates"][:8]
+    text = json.dumps(body, ensure_ascii=False, sort_keys=True)
+    if len(text) > DEVICE_MAX_REPLY:
+        text = text[:DEVICE_MAX_REPLY]
+    return text
+
+
+def _device_args_snapshot(args):
+    """A bounded copy of device args for the chat store: primitives only, short strings."""
+    out = {}
+    if not isinstance(args, dict):
+        return out
+    for key, value in list(args.items())[:16]:
+        if not isinstance(key, str) or len(key) > 32:
+            continue
+        if isinstance(value, bool) or isinstance(value, int):
+            out[key] = value
+        elif isinstance(value, str) and len(value) <= DEVICE_MAX_TEXT:
+            out[key] = value
+    return out
+
+
+def _device_read_exact(sock, count, deadline):
+    chunks = []
+    remaining = count
+    while remaining > 0:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise socket.timeout("device reply timed out")
+        sock.settimeout(left)
+        chunk = sock.recv(remaining)
+        if not chunk:
+            raise OSError("the app closed the connection")
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    return b"".join(chunks)
+
+
+def call_device(action, args, timeout=DEVICE_TIMEOUT_S, endpoint=None):
+    """Send one device action to the app bridge and return its reply as a dict.
+
+    Never raises for an expected failure: a missing endpoint, a dead socket, a
+    timeout or a malformed reply all come back as {"ok": False, "error": ...}, so
+    the agent loop always has a tool result to hand the model.
+    """
+    path = endpoint or device_endpoint_path()
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            name = handle.read().strip()
+    except OSError:
+        return {
+            "ok": False,
+            "error": "bridge_unavailable",
+            "message": "the Omdroid Agent app is not serving the device bridge",
+        }
+    if not name:
+        return {"ok": False, "error": "bridge_unavailable", "message": "the device endpoint file is empty"}
+    request_id = uuid.uuid4().hex
+    payload = json.dumps(
+        {"v": 1, "id": request_id, "action": action, "args": args or {}},
+        ensure_ascii=False,
+    ).encode("utf-8")
+    if len(payload) > DEVICE_MAX_REQUEST:
+        return {"ok": False, "error": "too_large", "message": "the request exceeds %d bytes" % DEVICE_MAX_REQUEST}
+    deadline = time.monotonic() + max(0.1, float(timeout))
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        sock.settimeout(max(0.1, deadline - time.monotonic()))
+        sock.connect("\0" + name)
+        sock.sendall(struct.pack(">I", len(payload)) + payload)
+        header = _device_read_exact(sock, 4, deadline)
+        (length,) = struct.unpack(">I", header)
+        if length <= 0 or length > DEVICE_MAX_REPLY:
+            return {"ok": False, "error": "bad_reply", "message": "the reply length is out of range"}
+        body = _device_read_exact(sock, length, deadline)
+    except socket.timeout:
+        return {"ok": False, "error": "timeout", "message": "the app did not answer in time"}
+    except OSError as error:
+        return {"ok": False, "error": "bridge_unavailable", "message": str(error)}
+    finally:
+        try:
+            sock.close()
+        except OSError:
+            pass
+    try:
+        reply = json.loads(body.decode("utf-8", "replace"))
+    except Exception:
+        return {"ok": False, "error": "bad_reply", "message": "the reply is not JSON"}
+    if not isinstance(reply, dict) or reply.get("id") != request_id:
+        return {"ok": False, "error": "bad_reply", "message": "the reply does not match the request"}
+    return reply
+
+
 def format_tool_result_for_model(item):
     """Format a persisted tool attempt as a plain user-role turn for Qwen3.5."""
     status = str(item.get("status") or "ok")
@@ -963,6 +1370,21 @@ def format_tool_result_for_model(item):
     exit_code = item.get("exit_code")
     out = str(item.get("output") or "")
     violation = item.get("protocol_violation")
+
+    if item.get("tool") == "device":
+        action = str(item.get("action") or "")
+        if status == "denied":
+            if approval == "policy":
+                body = "Device action %s blocked (status: denied):\n%s" % (action, out or "Not permitted.")
+            else:
+                body = "The user denied this device action. Do not retry it without asking; continue with a plain reply."
+        elif status == "stopped":
+            body = "Device action %s stopped (status: stopped):\n%s" % (action, out or "(no result)")
+        elif status == "error":
+            body = "Device action %s failed (status: error):\n%s" % (action, out or "(no result)")
+        else:
+            body = "Device action %s executed (status: ok):\n%s" % (action, out or "(no result)")
+        return body
 
     if status == "denied":
         if approval == "policy":
@@ -2492,6 +2914,12 @@ class ChatStore:
                 msg["protocol_violation"] = violation
             if item.get("root") is True:
                 msg["root"] = True
+            if item.get("tool") == "device":
+                action = str(item.get("action") or "")
+                if action in DEVICE_ACTIONS:
+                    msg["tool"] = "device"
+                    msg["action"] = action
+                    msg["args"] = _device_args_snapshot(item.get("args"))
             return msg
         msg = {
             "type": mtype,
@@ -2666,6 +3094,9 @@ class ChatStore:
         reason=None,
         protocol_violation=None,
         root=None,
+        tool=None,
+        action=None,
+        args=None,
     ):
         with self._lock:
             chat = self.get(chat_id)
@@ -2709,6 +3140,11 @@ class ChatStore:
                     msg["protocol_violation"] = str(protocol_violation)
                 if root is True:
                     msg["root"] = True
+                if tool == "device":
+                    msg["tool"] = "device"
+                    if action is not None:
+                        msg["action"] = str(action)
+                    msg["args"] = _device_args_snapshot(args)
             else:
                 msg = {
                     "type": role,
@@ -5886,7 +6322,14 @@ class Handler(BaseHTTPRequestHandler):
                 msgs.append({"role": mtype, "content": item.get("content") or ""})
             elif mtype == "tool":
                 cmd = item.get("command") or ""
-                call_obj = {"tool": "shell", "command": cmd}
+                if item.get("tool") == "device":
+                    call_obj = {
+                        "tool": "device",
+                        "action": item.get("action") or "",
+                        "args": item.get("args") or {},
+                    }
+                else:
+                    call_obj = {"tool": "shell", "command": cmd}
                 if item.get("reason"):
                     call_obj["why"] = item["reason"]
                 if item.get("root") is True:
@@ -5950,12 +6393,14 @@ class Handler(BaseHTTPRequestHandler):
     #      * `delta`:           {step, content}                                (contract: `token`/`text`)
     #      * `step_done`:       {step, has_command, content?, protocol?, reason?, stats} (not in contract table)
     #      * `notice`:          {step, text, reason?}                          (matches contract `notice`)
-    #      * `command_request`: {id, run_id, chat_id, step, command, cwd, auto_run, protocol, reason?, timeout_s?, root?}
+    #      * `command_request`: {id, run_id, chat_id, step, command, cwd, auto_run, protocol, reason?, timeout_s?, root?, tool?, action?, args?}
     #                           (contract: `tool_request`; protocol in json_tool|sh_fence; root: true only
-    #                            for an explicit root request, which always waits for approval)
+    #                            for an explicit root request, which always waits for approval;
+    #                            tool/action/args only for the device tool, where `command` is the
+    #                            one-line card label)
     #      * `chat_updated`:    {chat_id, auto_run}                            (not in contract table)
     #      * `command_status`:  {id, step, status: "approved", approval}       (not in contract table)
-    #      * `command_result`:  {id, run_id, chat_id, step, command, cwd, status, approval, exit_code, output, timed_out, protocol, reason?, root?}
+    #      * `command_result`:  {id, run_id, chat_id, step, command, cwd, status, approval, exit_code, output, timed_out, protocol, reason?, root?, tool?, action?, args?}
     #                           (contract: `tool_result`; approval also includes `stopped`)
     #      * `agent_error`:     {step, error, detail?}                         (not in contract table)
     #      * `agent_done`:      {run_id, reason, steps, message?}
@@ -6162,8 +6607,21 @@ class Handler(BaseHTTPRequestHandler):
                 root = bool(extracted.get("root"))
                 notice = extracted["notice"]
                 violation = extracted["protocol_violation"]
+                tool = extracted.get("tool")
+                device_call = extracted.get("device")
+                device_error = extracted.get("device_error")
+                # Everything that persists or streams a device call carries the same three
+                # fields, so the chat page and the model's next turn rebuild what was asked.
+                call_fields = {}
+                if tool == "device":
+                    if device_call is not None:
+                        call_fields = {"tool": "device", "action": device_call["action"], "args": device_call["args"]}
+                        command = device_display_command(device_call["action"], device_call["args"])
+                    elif device_error is not None:
+                        call_fields = {"tool": "device", "action": device_error["action"], "args": device_error["args"]}
+                        command = device_display_command(device_error["action"], device_error["args"])
 
-                if command is None:
+                if command is None and device_call is None and device_error is None:
                     self.store.append_message(chat_id, "assistant", step_text, truncated=False, stats=stats)
                     self._send_sse_json({
                         "type": "step_done",
@@ -6200,11 +6658,18 @@ class Handler(BaseHTTPRequestHandler):
                 }
                 if reason:
                     step_done_ev["reason"] = reason
+                if tool == "device":
+                    step_done_ev["tool"] = "device"
                 if not self._send_sse_json(step_done_ev, run):
                     return
 
-                run_cwd = os.path.expanduser("~")
-                policy_err = validate_agent_command(command, root=root)
+                run_cwd = "" if tool == "device" else os.path.expanduser("~")
+                if device_error is not None:
+                    policy_err = "Blocked by validation: %s" % (device_error.get("message") or device_error.get("error"))
+                elif tool == "device":
+                    policy_err = None
+                else:
+                    policy_err = validate_agent_command(command, root=root)
                 if policy_err is not None:
                     cmd_id = uuid.uuid4().hex[:12]
                     self.store.append_message(
@@ -6220,6 +6685,7 @@ class Handler(BaseHTTPRequestHandler):
                         reason=reason,
                         protocol_violation=violation,
                         root=root,
+                        **call_fields,
                     )
                     policy_ev = {
                         "type": "command_result",
@@ -6236,6 +6702,7 @@ class Handler(BaseHTTPRequestHandler):
                         "timed_out": False,
                         "protocol": protocol,
                         "protocol_violation": violation,
+                        **call_fields,
                     }
                     if reason:
                         policy_ev["reason"] = reason
@@ -6273,6 +6740,7 @@ class Handler(BaseHTTPRequestHandler):
                         "auto_run": True,
                         "protocol": protocol,
                         "protocol_violation": violation,
+                        **call_fields,
                     }
                     if reason:
                         req_ev["reason"] = reason
@@ -6301,6 +6769,7 @@ class Handler(BaseHTTPRequestHandler):
                         "timeout_s": int(decision_timeout),
                         "protocol": protocol,
                         "protocol_violation": violation,
+                        **call_fields,
                     }
                     if root:
                         req_ev["root"] = True
@@ -6354,6 +6823,7 @@ class Handler(BaseHTTPRequestHandler):
                             reason=reason,
                             protocol_violation=violation,
                             root=root,
+                            **call_fields,
                         )
                         stopped_ev = {
                             "type": "command_result",
@@ -6370,6 +6840,7 @@ class Handler(BaseHTTPRequestHandler):
                             "timed_out": decision_timed_out,
                             "protocol": protocol,
                             "protocol_violation": violation,
+                            **call_fields,
                         }
                         if root:
                             stopped_ev["root"] = True
@@ -6386,7 +6857,7 @@ class Handler(BaseHTTPRequestHandler):
                         return
 
                     if decision == "deny":
-                        deny_msg = "The user denied this command."
+                        deny_msg = "The user denied this device action." if tool == "device" else "The user denied this command."
                         self.store.append_message(
                             chat_id,
                             "tool",
@@ -6400,6 +6871,7 @@ class Handler(BaseHTTPRequestHandler):
                             reason=reason,
                             protocol_violation=violation,
                             root=root,
+                            **call_fields,
                         )
                         deny_ev = {
                             "type": "command_result",
@@ -6416,6 +6888,7 @@ class Handler(BaseHTTPRequestHandler):
                             "timed_out": False,
                             "protocol": protocol,
                             "protocol_violation": violation,
+                            **call_fields,
                         }
                         if root:
                             deny_ev["root"] = True
@@ -6462,23 +6935,35 @@ class Handler(BaseHTTPRequestHandler):
                     }, run):
                         return
 
-                # Execute the approved/auto-run command in a worker thread so this thread can
+                # Execute the approved/auto-run call in a worker thread so this thread can
                 # monitor client disconnects and emit keepalives without concurrent socket writes.
                 exec_box = {}
                 exec_done = threading.Event()
 
                 def _run_cmd():
                     try:
-                        exec_box["res"] = run_shell_command(
-                            command,
-                            cwd=run_cwd,
-                            timeout=cmd_timeout,
-                            max_output_bytes=max_out_bytes,
-                            cancel_event=run.cancel_event,
-                            root=root,
-                            sudo_path=self.agent_sudo_path,
-                            token_file=self.agent_root_token_file,
-                        )
+                        if device_call is not None:
+                            reply = call_device(device_call["action"], device_call["args"])
+                            ok = isinstance(reply, dict) and reply.get("ok") is True
+                            exec_box["res"] = {
+                                "status": "ok" if ok else "error",
+                                "exit_code": None,
+                                "output": device_result_text(reply),
+                                "timed_out": False,
+                                "cancelled": False,
+                                "cwd": run_cwd,
+                            }
+                        else:
+                            exec_box["res"] = run_shell_command(
+                                command,
+                                cwd=run_cwd,
+                                timeout=cmd_timeout,
+                                max_output_bytes=max_out_bytes,
+                                cancel_event=run.cancel_event,
+                                root=root,
+                                sudo_path=self.agent_sudo_path,
+                                token_file=self.agent_root_token_file,
+                            )
                     finally:
                         exec_done.set()
 
@@ -6517,6 +7002,7 @@ class Handler(BaseHTTPRequestHandler):
                     reason=reason,
                     protocol_violation=violation,
                     root=root,
+                    **call_fields,
                 )
 
                 result_ev = {
@@ -6534,6 +7020,7 @@ class Handler(BaseHTTPRequestHandler):
                     "timed_out": bool(res.get("timed_out")),
                     "protocol": protocol,
                     "protocol_violation": violation,
+                    **call_fields,
                 }
                 if root:
                     result_ev["root"] = True
