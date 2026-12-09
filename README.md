@@ -111,6 +111,21 @@ one otherwise, both preferring offline -- and a text-to-speech voice for the
 device's language. Without a recogniser or a voice, the page hides the voice
 controls.
 
+**What it can do on the phone.** The agent has a second tool beside the guest shell, for the
+phone itself: open an app or one of nine Settings pages, open a link, read or set the clipboard,
+share text through Android's chooser, post a notification, set one volume stream, switch the torch
+on and off, vibrate for a given time, and report the battery, free storage and memory, the network,
+the ringer mode, the volumes, the screen size and the clock. The list is closed -- an action
+outside it never runs -- and every call goes through the same approval card a shell command gets:
+deny, a decision timeout or Stop means the app is never contacted. What it cannot do is
+deliberate. It does not read notifications, messages, calls, contacts or files, and it launches an
+app only while the chat is on screen (`not_foreground` otherwise), so the only permission it adds
+is `VIBRATE`. The call reaches the app over an abstract Unix socket published in the session's
+runtime directory and restricted by kernel credentials to this app's uid; when the app is not
+there the model gets `bridge_unavailable` instead of a hang.
+`docs/omarchy/device-tools.md` lists the actions, the frame protocol and the adb commands that
+verify it without touching the screen.
+
 **The first start.** #161 rebuilt extraction: the image is read and hashed ahead
 of the decoder, a lean tar reader walks it in one pass, and the host prefix and
 the host runtime unpack beside the image instead of being copied out of the
