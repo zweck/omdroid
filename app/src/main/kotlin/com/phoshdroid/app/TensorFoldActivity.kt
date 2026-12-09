@@ -56,6 +56,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.switchmaterial.SwitchMaterial
+import com.phoshdroid.app.agent.DeviceBridge
 import com.phoshdroid.app.agent.EngineProbeStatus
 import com.phoshdroid.app.agent.VoiceBridge
 import com.phoshdroid.app.agent.VoiceChoice
@@ -207,6 +208,7 @@ class TensorFoldActivity : AppCompatActivity() {
     private var paletteIsNight: Boolean = TensorFoldPalette.DEFAULT_IS_NIGHT
     private var palette: TensorFoldColors = TensorFoldPalette.LIGHT
     private var voiceBridge: VoiceBridge? = null
+    private var deviceBridge: DeviceBridge? = null
     private var voiceSnapshot: VoiceSnapshot = VoiceSnapshot()
     private var voiceSheetDialog: BottomSheetDialog? = null
     private var voiceSheetBinding: VoiceSheetBinding? = null
@@ -396,6 +398,13 @@ class TensorFoldActivity : AppCompatActivity() {
             )
         voiceRow.setOnClickListener { openVoiceSheet() }
         voiceTtsSettingsButton.setOnClickListener { openSystemTtsSettings() }
+        // The agent's `device` tool: the guest proxy calls back into the app over an abstract
+        // socket named in the session runtime directory. The listener lives as long as the
+        // activity; the session start path republishes the name after each runtime wipe.
+        deviceBridge =
+            DeviceBridge(this, applicationContext).also {
+                it.start(File(prefixDir(), "tmp/omarchy-runtime"))
+            }
         configureWebView()
         openChatButton.setOnClickListener {
             if (engineReady) showChatReady()
@@ -459,6 +468,7 @@ class TensorFoldActivity : AppCompatActivity() {
         super.onResume()
         matrixSplashView.setActivityResumed(true)
         voiceBridge?.onResume()
+        deviceBridge?.setForeground(true)
         if (openedSystemTtsSettings) {
             openedSystemTtsSettings = false
             voiceBridge?.refreshEnginesAndRebind()
@@ -475,6 +485,7 @@ class TensorFoldActivity : AppCompatActivity() {
         matrixSplashView.setActivityResumed(false)
         clockHandler.removeCallbacks(clockTick)
         voiceBridge?.onPause()
+        deviceBridge?.setForeground(false)
         super.onPause()
     }
 
@@ -494,6 +505,8 @@ class TensorFoldActivity : AppCompatActivity() {
         // while the screen is off or the user switches apps.
         voiceBridge?.shutdown()
         voiceBridge = null
+        deviceBridge?.stop()
+        deviceBridge = null
         chatWebView.stopLoading()
         chatWebView.destroy()
         super.onDestroy()
@@ -1693,6 +1706,9 @@ class TensorFoldActivity : AppCompatActivity() {
                     withContext(Dispatchers.IO) {
                         SessionPrep(tmpDir).prepare(keepXServer = true)
                         RootBrokerToken.writeFresh(File(tmpDir, "omarchy-runtime"))
+                        // SessionPrep wiped the runtime dir, so the device endpoint file is gone:
+                        // rewrite it before the guest starts and looks for it.
+                        deviceBridge?.publish(File(tmpDir, "omarchy-runtime"))
                         GuestRuntimeAccess.withWritableRoot(this@TensorFoldActivity) { root ->
                             ensureAgentModelsMigrated(root)
                             AiModelFile(root).write(model.path)

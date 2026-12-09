@@ -19,6 +19,9 @@
     <uses-permission android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- The agent chat's `device` tool: vibrate. Every other device action uses an API that
+         needs no permission; open_url/open_app need only the package-visibility queries below. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Read radio state for the guest UI; Android Settings owns connection changes. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -56,6 +59,20 @@
         </intent>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <!-- The agent chat's `device` tool lists launcher apps and resolves open_app/open_url
+             targets; without these intents Android 11+ package visibility hides them. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="http" />
         </intent>
     </queries>
 
