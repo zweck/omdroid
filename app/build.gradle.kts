@@ -471,10 +471,21 @@ android.sourceSets
     .getByName("tensorfold")
     .assets.directories.add(stagedPrefixSeedRoot.get().dir("assets").asFile.absolutePath)
 
+// Every consumer of the tensorfold assets needs the staging task, not just the merge: lint's
+// analysis and report-model tasks read the same directory, and without the dependency Gradle
+// refuses the build with "uses this output of task ':app:stageGuestPrefixSeed' without declaring
+// an explicit or implicit dependency" whenever the staged directory is not already on disk (a
+// clean tree, or CI). Lint gets the staging task only: it must not depend on the guest image check.
 tasks.matching {
     it.name.startsWith("mergeTensorfold") && it.name.endsWith("Assets")
 }.configureEach {
     dependsOn(verifyTensorfoldGuestImage, stageGuestPrefixSeed)
+}
+
+tasks.matching {
+    it.name.startsWith("lint") || it.name.contains("LintReportModel")
+}.configureEach {
+    dependsOn(stageGuestPrefixSeed)
 }
 
 // 0.0.36 was built and published with only rootfs.bin in the APK: LauncherActivity opened
