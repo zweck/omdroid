@@ -19,6 +19,7 @@ package com.phoshdroid.app.agent
  * - `{"type":"end"}`
  * - `{"type":"speakStart"}`
  * - `{"type":"speakDone"}`
+ * - `{"type":"level","db":4.2}` — while capturing, at most every 80 ms
  */
 object VoiceEvents {
     const val JS_FUNCTION = "window.__omdroidVoiceEmit"
@@ -36,6 +37,13 @@ object VoiceEvents {
 
     fun speakDone(): String = event("speakDone", "")
 
+    /**
+     * One microphone level while capturing; [db] is clamped to the contract's `[-2, 10]` (as
+     * [VoiceLevel] already did) and written with one decimal place, so the payload is a plain JSON
+     * number with no locale-dependent decimal separator.
+     */
+    fun level(db: Float): String = event("level", "\"db\":${decimalClamped(db)}")
+
     /** The single `evaluateJavascript` argument for [payload]. */
     fun invocation(payload: String): String = "$JS_FUNCTION(${quote(payload)})"
 
@@ -45,6 +53,19 @@ object VoiceEvents {
         } else {
             "{\"type\":${quote(type)},$fields}"
         }
+
+    private fun decimalClamped(value: Float): String {
+        val clamped =
+            if (value.isFinite()) {
+                value.coerceIn(VoiceLevel.MIN_DB, VoiceLevel.MAX_DB)
+            } else {
+                VoiceLevel.MIN_DB
+            }
+        val tenths = Math.round(clamped * 10f)
+        val sign = if (tenths < 0) "-" else ""
+        val magnitude = kotlin.math.abs(tenths)
+        return "$sign${magnitude / 10}.${magnitude % 10}"
+    }
 
     /** A JSON (and JavaScript) string literal holding [value]. */
     fun quote(value: String): String {

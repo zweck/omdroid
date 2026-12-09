@@ -56,6 +56,20 @@ class VoiceEventsTest {
     }
 
     @Test
+    fun `builds a level event as a plain JSON number`() {
+        assertEquals("{\"type\":\"level\",\"db\":3.4}", VoiceEvents.level(3.4f))
+        assertEquals("{\"type\":\"level\",\"db\":0.0}", VoiceEvents.level(0f))
+        assertEquals("{\"type\":\"level\",\"db\":-2.0}", VoiceEvents.level(-2.04f))
+    }
+
+    @Test
+    fun `clamps level events to the contract band`() {
+        assertEquals("{\"type\":\"level\",\"db\":10.0}", VoiceEvents.level(15f))
+        assertEquals("{\"type\":\"level\",\"db\":-2.0}", VoiceEvents.level(-30f))
+        assertEquals("{\"type\":\"level\",\"db\":-2.0}", VoiceEvents.level(Float.NaN))
+    }
+
+    @Test
     fun `wraps a payload as one quoted javascript argument`() {
         val call = VoiceEvents.invocation(VoiceEvents.end())
         assertEquals("window.__omdroidVoiceEmit(\"{\\\"type\\\":\\\"end\\\"}\")", call)

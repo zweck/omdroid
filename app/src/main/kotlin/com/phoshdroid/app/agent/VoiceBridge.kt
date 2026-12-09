@@ -12,6 +12,7 @@ import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -95,6 +96,10 @@ class VoiceBridge(
 
     private var recognizer: SpeechRecognizer? = null
     private var listening = false
+
+    /** The page called `start()` and has not called `stop()`; the capture stays open. */
+    private var captureRequested = false
+    private val voiceLevel = VoiceLevel()
     private var retriedThisUtterance = false
     private var recreateScheduled = false
     private var endEmitted = false
@@ -145,6 +150,7 @@ class VoiceBridge(
             // A microphone tap means the user is talking, so the working pulse goes quiet until
             // the page reports a new working turn.
             cancelWorkingTone()
+            captureRequested = true
             startListening()
         }
     }
@@ -365,8 +371,10 @@ class VoiceBridge(
     fun shutdown() {
         destroyed = true
         workingRequested = false
+        captureRequested = false
         stopWorkingTone()
         workingTone = null
+        voiceLevel.stop()
         ttsBindEpoch++
         mainHandler.removeCallbacksAndMessages(null)
         destroyRecognizer()
@@ -499,19 +507,56 @@ class VoiceBridge(
         try {
             engine.startListening(recognizerIntent())
             listening = true
+            voiceLevel.start()
         } catch (e: RuntimeException) {
             android.util.Log.w(TAG, "voice: startListening failed: ${e.message}")
             retryAfterRecreate(e.message)
         }
     }
 
+    /**
+     * Ends capture: the page's `stop()`, the activity pausing, or teardown. `end` goes out once,
+     * and only when a capture was actually open, so a late callback cannot revive the session.
+     */
     private fun stopListening() {
         // A cancelled recogniser can still deliver an error on some implementations; remember
         // that this end was asked for so that error never recreates the recogniser.
+        val owed = captureRequested
+        captureRequested = false
         stoppedByUser = true
-        if (!listening) return
-        listening = false
-        runCatching { recognizer?.cancel() }
+        mainHandler.removeCallbacks(restartCaptureRunnable)
+        voiceLevel.stop()
+        if (listening) {
+            listening = false
+            runCatching { recognizer?.cancel() }
+        }
+        if (owed) emitEndOnce()
+    }
+
+    /**
+     * One continuous-capture restart, posted rather than called from the callback: some engines
+     * reject `startListening` from inside `onResults`, and the posted hop re-checks the live state
+     * so a `stop()` that lands in between cannot leave a restart queued.
+     */
+    private val restartCaptureRunnable =
+        Runnable {
+            if (destroyed || paused) return@Runnable
+            if (!VoiceCapture.shouldRestart(null, stoppedByUser, captureRequested)) return@Runnable
+            if (!micGranted()) return@Runnable
+            beginUtterance(retried = false)
+        }
+
+    /** Schedules the next recogniser session after a delivered final, unless the page stopped. */
+    private fun restartCapture() {
+        mainHandler.removeCallbacks(restartCaptureRunnable)
+        mainHandler.postDelayed(restartCaptureRunnable, RESTART_DELAY_MS)
+    }
+
+    /** Capture truly ends: no more restarts, no more level events, one `end`. */
+    private fun endCapture() {
+        captureRequested = false
+        mainHandler.removeCallbacks(restartCaptureRunnable)
+        voiceLevel.stop()
         emitEndOnce()
     }
 
@@ -551,7 +596,7 @@ class VoiceBridge(
     private fun retryAfterRecreate(reason: String?) {
         if (retriedThisUtterance || recreateScheduled) {
             emitError(ERROR_INTERNAL, reason ?: "Speech recognition failed")
-            emitEndOnce()
+            endCapture()
             return
         }
         recreateScheduled = true
@@ -559,7 +604,9 @@ class VoiceBridge(
         mainHandler.postDelayed(
             {
                 recreateScheduled = false
-                if (!destroyed && !paused && micGranted()) beginUtterance(retried = true)
+                if (!destroyed && !paused && captureRequested && !stoppedByUser && micGranted()) {
+                    beginUtterance(retried = true)
+                }
             },
             RECREATE_DELAY_MS,
         )
@@ -573,6 +620,14 @@ class VoiceBridge(
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, activity.packageName)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            // Advisory endpointing hints (milliseconds): a longer complete-silence window for the
+            // engines that read them. They are only hints — the on-device recogniser ignores them
+            // — so the continuous-capture policy above is what actually keeps the session open.
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2400L)
+            putExtra(
+                RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
+                1400L,
+            )
         }
 
     private val recognitionListener =
@@ -581,13 +636,18 @@ class VoiceBridge(
 
             override fun onBeginningOfSpeech() = Unit
 
-            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onRmsChanged(rmsdB: Float) {
+                val level = voiceLevel.offer(rmsdB, SystemClock.elapsedRealtime()) ?: return
+                emit(VoiceEvents.level(level))
+            }
 
             override fun onBufferReceived(buffer: ByteArray?) = Unit
 
             override fun onEndOfSpeech() {
+                // The engine closed this session's microphone; results (or a silence error) follow
+                // and restart capture. `end` belongs to a real stop, not to endpointing.
                 listening = false
-                emitEndOnce()
+                voiceLevel.stop()
             }
 
             override fun onPartialResults(partialResults: Bundle?) {
@@ -597,21 +657,39 @@ class VoiceBridge(
 
             override fun onResults(results: Bundle?) {
                 listening = false
+                voiceLevel.stop()
                 val text = firstResult(results)
+                if (VoiceCapture.shouldRestart(null, stoppedByUser, captureRequested)) {
+                    // A final is one chunk, not the end of the question: restart capture.
+                    if (text != null) emit(VoiceEvents.final(text))
+                    restartCapture()
+                    return
+                }
+                if (stoppedByUser) {
+                    // The page already ended this utterance; a late chunk must not land after the
+                    // message it committed.
+                    return
+                }
                 if (text == null) {
                     emitError(SpeechRecognizer.ERROR_NO_MATCH, "No speech recognised")
                 } else {
                     emit(VoiceEvents.final(text))
                 }
-                emitEndOnce()
+                endCapture()
             }
 
             override fun onError(error: Int) {
                 listening = false
+                voiceLevel.stop()
                 android.util.Log.w(TAG, "voice: recognition error $error (${errorMessage(error)})")
                 if (stoppedByUser) {
                     // The page (or a pause) already ended this utterance.
                     stoppedByUser = false
+                    return
+                }
+                if (VoiceCapture.shouldRestart(error, stoppedByUser, captureRequested)) {
+                    // Speech timeout / no match only means silence: restart, emit nothing.
+                    restartCapture()
                     return
                 }
                 if ((error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
@@ -622,7 +700,7 @@ class VoiceBridge(
                     return
                 }
                 emitError(error, errorMessage(error))
-                emitEndOnce()
+                endCapture()
             }
 
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
@@ -1483,6 +1561,7 @@ class VoiceBridge(
 
         private const val TAG = "Phoshdroid"
         private const val IDLE_FLUSH_MS = 700L
+        private const val RESTART_DELAY_MS = 60L
         private const val SPEAK_DONE_GRACE_MS = 900L
         private const val RECREATE_DELAY_MS = 60L
     }

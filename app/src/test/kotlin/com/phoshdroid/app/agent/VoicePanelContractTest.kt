@@ -56,6 +56,17 @@ class VoicePanelContractTest {
     }
 
     @Test
+    fun `VoiceBridge keeps capture open and sets the advisory silence hints`() {
+        val bridgeSrc = File(repoRoot, "app/src/main/kotlin/com/phoshdroid/app/agent/VoiceBridge.kt").readText()
+        assertTrue(bridgeSrc.contains("VoiceCapture.shouldRestart"))
+        assertTrue(bridgeSrc.contains("EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2400L"))
+        assertTrue(bridgeSrc.contains("EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS"))
+        assertTrue(bridgeSrc.contains("1400L"))
+        assertTrue(bridgeSrc.contains("VoiceEvents.level"))
+        assertTrue(bridgeSrc.contains("SystemClock.elapsedRealtime()"))
+    }
+
+    @Test
     fun `VoicePreferences defaults to Auto and round-trips Manual and network opt-in`() {
         val store = InMemorySharedPreferences()
         val prefs = VoicePreferences(store)
