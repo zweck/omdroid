@@ -27,6 +27,7 @@ import shutil
 import signal
 import socket
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -338,6 +339,402 @@ class ProxyOverUnixSockets(unittest.TestCase):
             self.stream_through(conn)
         finally:
             conn.close()
+
+
+DEVICE_OPEN_REQUEST = (
+    '```json\n{"tool": "device", "action": "open_app", '
+    '"args": {"package": "com.android.settings"}, "why": "Open Settings"}\n```'
+)
+SCRIPTS["device-open"] = [
+    ("data: " + json.dumps({"choices": [{"delta": {"content": DEVICE_OPEN_REQUEST}}]}) + "\n\n").encode(),
+    b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n',
+    b"data: [DONE]\n\n",
+]
+
+
+class FakeDeviceBridge:
+    """An abstract AF_UNIX socket standing in for the app's DeviceBridge, recording every frame."""
+
+    def __init__(self, reply=None):
+        self.name = "omdroid-test-device-%d-%s" % (os.getpid(), os.urandom(6).hex())
+        self.reply = reply
+        self.frames = []
+        self.connections = 0
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.bind("\0" + self.name)
+        self.sock.listen(8)
+        self.sock.settimeout(0.1)
+        self._stop = threading.Event()
+        self.thread = threading.Thread(target=self._serve, daemon=True)
+        self.thread.start()
+
+    def _serve(self):
+        while not self._stop.is_set():
+            try:
+                conn, _ = self.sock.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+            self.connections += 1
+            with conn:
+                try:
+                    (length,) = struct.unpack(">I", self._read(conn, 4))
+                    request = json.loads(self._read(conn, length).decode("utf-8"))
+                except (OSError, ValueError, struct.error):
+                    continue
+                self.frames.append(request)
+                if callable(self.reply):
+                    answer = self.reply(request)
+                else:
+                    answer = {"v": 1, "id": request.get("id"), "ok": True, "result": {}}
+                body = json.dumps(answer).encode("utf-8")
+                try:
+                    conn.sendall(struct.pack(">I", len(body)) + body)
+                except OSError:
+                    pass
+
+    @staticmethod
+    def _read(conn, count):
+        chunks, remaining = [], count
+        while remaining > 0:
+            chunk = conn.recv(remaining)
+            if not chunk:
+                raise OSError("the peer closed the frame")
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        return b"".join(chunks)
+
+    def stop(self):
+        self._stop.set()
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+        self.thread.join(timeout=5)
+
+
+def publish_device_endpoint(runtime, name):
+    runtime.mkdir(parents=True, exist_ok=True)
+    path = runtime / qds.DEVICE_ENDPOINT_NAME
+    path.write_text(name + "\n")
+    return path
+
+
+class RuntimeDirCase(unittest.TestCase):
+    """Points XDG_RUNTIME_DIR at a fresh directory, where the app publishes its device endpoint."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(dir=TMP))
+        self.runtime = self.root / "runtime"
+        self.previous_runtime = os.environ.get("XDG_RUNTIME_DIR")
+        os.environ["XDG_RUNTIME_DIR"] = str(self.runtime)
+        self.addCleanup(self.restore_runtime)
+
+    def restore_runtime(self):
+        if self.previous_runtime is None:
+            os.environ.pop("XDG_RUNTIME_DIR", None)
+        else:
+            os.environ["XDG_RUNTIME_DIR"] = self.previous_runtime
+
+
+class DeviceTool(RuntimeDirCase):
+    """The device tool's parser and wire client: a closed schema, bounded errors, one frame shape."""
+
+    def parse(self, obj):
+        return qds.parse_agent_reply("```json\n" + json.dumps(obj) + "\n```")
+
+    def test_every_action_parses_with_its_legal_arguments(self):
+        table = {
+            "device_info": {},
+            "list_apps": {},
+            "open_app": {"package": "com.android.settings"},
+            "open_url": {"url": "https://example.com/a?b=1"},
+            "share": {"text": "hello", "subject": "a subject"},
+            "clipboard_get": {},
+            "clipboard_set": {"text": "copied"},
+            "notify": {"title": "Hi", "body": "there"},
+            "volume": {"stream": "media", "percent": 30},
+            "torch": {"on": True},
+            "vibrate": {"ms": 40},
+            "open_settings": {"page": "wifi"},
+        }
+        self.assertEqual(sorted(table), sorted(qds.DEVICE_ACTIONS))
+        for action, args in table.items():
+            parsed = self.parse({"tool": "device", "action": action, "args": args, "why": "do it"})
+            self.assertEqual(parsed["tool"], "device", action)
+            self.assertEqual(parsed["protocol"], "json_tool", action)
+            self.assertEqual(parsed["reason"], "do it", action)
+            self.assertIsNone(parsed["command"], action)
+            self.assertIsNone(parsed["device_error"], action)
+            self.assertEqual(parsed["device"], {"action": action, "args": args}, action)
+
+    def test_a_call_without_args_and_a_query_selection_parse_too(self):
+        bare = self.parse({"tool": "device", "action": "device_info"})
+        self.assertEqual(bare["device"], {"action": "device_info", "args": {}})
+        by_query = self.parse({"tool": "device", "action": "open_app", "args": {"query": "Settings"}})
+        self.assertEqual(by_query["device"], {"action": "open_app", "args": {"query": "Settings"}})
+        for stream in qds.DEVICE_VOLUME_STREAMS:
+            self.assertEqual(qds.validate_device_args("volume", {"stream": stream.upper(), "percent": 0})[1],
+                             {"stream": stream, "percent": 0})
+
+    def test_an_unknown_action_is_a_tool_error_that_runs_nothing(self):
+        parsed = self.parse({"tool": "device", "action": "read_sms", "why": "read them"})
+        self.assertEqual(parsed["tool"], "device")
+        self.assertIsNone(parsed["device"])
+        self.assertIsNone(parsed["command"])
+        self.assertEqual(parsed["device_error"]["error"], "unknown_action")
+        self.assertEqual(parsed["device_error"]["action"], "read_sms")
+        self.assertIn("read_sms", parsed["device_error"]["message"])
+
+    def test_only_absolute_http_urls_are_accepted(self):
+        for url in ("ftp://example.com/x", "file:///etc/passwd", "javascript:alert(1)", "/relative",
+                    "example.com/page", "content://com.android.providers"):
+            parsed = self.parse({"tool": "device", "action": "open_url", "args": {"url": url}})
+            self.assertIsNone(parsed["device"], url)
+            self.assertEqual(parsed["device_error"]["error"], "bad_url", url)
+        ok = self.parse({"tool": "device", "action": "open_url", "args": {"url": "http://example.com/x"}})
+        self.assertIsNone(ok["device_error"])
+        self.assertEqual(ok["device"]["args"], {"url": "http://example.com/x"})
+
+    def test_open_app_needs_exactly_one_of_package_and_query(self):
+        for args in ({"package": "com.android.settings", "query": "settings"}, {}):
+            parsed = self.parse({"tool": "device", "action": "open_app", "args": args})
+            self.assertIsNone(parsed["device"], args)
+            self.assertEqual(parsed["device_error"]["error"], "invalid_args", args)
+
+    def test_unexpected_and_out_of_range_arguments_stay_out_of_the_action(self):
+        cases = [
+            ({"tool": "device", "action": "device_info", "args": {"verbose": True}}, "invalid_args"),
+            ({"tool": "device", "action": "torch", "args": {"on": "yes"}}, "invalid_arg"),
+            ({"tool": "device", "action": "vibrate", "args": {"ms": 5001}}, "invalid_arg"),
+            ({"tool": "device", "action": "volume", "args": {"stream": "music", "percent": 10}}, "invalid_arg"),
+            ({"tool": "device", "action": "open_settings", "args": {"page": "developer"}}, "invalid_arg"),
+            ({"tool": "device", "action": "notify", "args": {"body": "no title"}}, "missing_arg"),
+        ]
+        for obj, code in cases:
+            parsed = self.parse(obj)
+            self.assertIsNone(parsed["device"], obj)
+            self.assertEqual(parsed["device_error"]["error"], code, obj)
+
+    def test_a_top_level_key_outside_the_schema_makes_the_block_prose(self):
+        parsed = self.parse({"tool": "device", "action": "device_info", "command": "ls"})
+        self.assertIsNone(parsed["device"])
+        self.assertIsNone(parsed["device_error"])
+        self.assertIsNone(parsed["command"])
+        self.assertIsNone(parsed["notice"])
+
+    def test_prose_beside_a_device_block_runs_nothing(self):
+        reply = "Opening Settings now.\n" + DEVICE_OPEN_REQUEST
+        parsed = qds.parse_agent_reply(reply)
+        self.assertIsNone(parsed["device"])
+        self.assertIsNone(parsed["command"])
+        self.assertEqual(parsed["notice"], qds.NOTICE_PROSE_AND_COMMAND)
+
+    def test_two_device_blocks_run_nothing(self):
+        parsed = qds.parse_agent_reply(DEVICE_OPEN_REQUEST + "\n\n" + DEVICE_OPEN_REQUEST)
+        self.assertIsNone(parsed["device"])
+        self.assertEqual(parsed["notice"], qds.NOTICE_MULTIPLE_FENCES)
+
+    def test_a_missing_or_empty_endpoint_file_is_a_tool_error_not_a_hang(self):
+        started = time.monotonic()
+        reply = qds.call_device("device_info", {})
+        self.assertLess(time.monotonic() - started, 5.0)
+        self.assertEqual(reply, {"ok": False, "error": "bridge_unavailable",
+                                 "message": "the Omdroid Agent app is not serving the device bridge"})
+        text = json.loads(qds.device_result_text(reply))
+        self.assertEqual((text["ok"], text["error"]), (False, "bridge_unavailable"))
+        publish_device_endpoint(self.runtime, "")
+        self.assertEqual(qds.call_device("device_info", {})["error"], "bridge_unavailable")
+        self.assertIn("empty", qds.call_device("device_info", {})["message"])
+
+    def test_a_dead_endpoint_name_is_a_tool_error_too(self):
+        publish_device_endpoint(self.runtime, "omdroid-test-not-listening-%d" % os.getpid())
+        reply = qds.call_device("torch", {"on": True}, timeout=2)
+        self.assertFalse(reply["ok"])
+        self.assertEqual(reply["error"], "bridge_unavailable")
+
+    def test_the_request_frame_is_the_documented_v1_shape(self):
+        bridge = FakeDeviceBridge()
+        self.addCleanup(bridge.stop)
+        publish_device_endpoint(self.runtime, bridge.name)
+        reply = qds.call_device("volume", {"stream": "media", "percent": 40}, timeout=5)
+        self.assertTrue(reply["ok"], reply)
+        self.assertEqual(len(bridge.frames), 1, bridge.frames)
+        frame = bridge.frames[0]
+        self.assertEqual(sorted(frame), ["action", "args", "id", "v"])
+        self.assertEqual((frame["v"], frame["action"], frame["args"]), (1, "volume", {"stream": "media", "percent": 40}))
+        self.assertRegex(frame["id"], r"^[0-9a-f]{32}$")
+        self.assertEqual(reply["id"], frame["id"], "the reply is matched to the request by id")
+        self.assertTrue(reply["ok"])
+        self.assertEqual(reply["result"], {})
+
+    def test_a_reply_for_another_request_is_rejected(self):
+        bridge = FakeDeviceBridge(reply=lambda req: {"v": 1, "id": "someone-else", "ok": True, "result": {}})
+        self.addCleanup(bridge.stop)
+        publish_device_endpoint(self.runtime, bridge.name)
+        reply = qds.call_device("torch", {"on": True}, timeout=5)
+        self.assertEqual(reply["error"], "bad_reply")
+
+    def test_an_app_error_reaches_the_model_as_a_tool_error(self):
+        bridge = FakeDeviceBridge(reply=lambda req: {
+            "v": 1, "id": req["id"], "ok": False, "error": "unknown_app",
+            "message": "no installed app matches that", "candidates": [{"package": "a.b", "label": "B"}]})
+        self.addCleanup(bridge.stop)
+        publish_device_endpoint(self.runtime, bridge.name)
+        text = json.loads(qds.device_result_text(qds.call_device("open_app", {"query": "zzz"}, timeout=5)))
+        self.assertEqual((text["ok"], text["error"]), (False, "unknown_app"))
+        self.assertEqual(text["candidates"], [{"package": "a.b", "label": "B"}])
+
+
+class DeviceThroughTheProxy(RuntimeDirCase):
+    """The agent loop's side: a device call pauses on the card, and only an approval executes it."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.stub = ThreadingHTTPServer(("127.0.0.1", 0), StubLlamaServer)
+        threading.Thread(target=cls.stub.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.stub.shutdown()
+        cls.stub.server_close()
+
+    def setUp(self):
+        super().setUp()
+
+        class Proxy(qds.Handler):
+            store = qds.ChatStore()
+            agent_coordinator = qds.AgentCoordinator()
+            models_json_path = str(AI / "models.json")
+            agent_decision_timeout_s = 20.0
+
+            def log_message(self, fmt, *args):
+                pass
+
+        Proxy.engine = "http://127.0.0.1:%d" % self.stub.server_address[1]
+        self.proxy = ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
+        threading.Thread(target=self.proxy.serve_forever, daemon=True).start()
+        self.addCleanup(self.proxy.server_close)
+        self.addCleanup(self.proxy.shutdown)
+
+    def decide(self, cmd_id, decision):
+        body = json.dumps({"id": cmd_id, "decision": decision}).encode("utf-8")
+        request = urllib.request.Request(
+            "http://127.0.0.1:%d/api/agent/decision" % self.proxy.server_address[1],
+            data=body, headers={"content-type": "application/json"}, method="POST")
+        with urllib.request.urlopen(request, timeout=10) as resp:
+            self.assertEqual(resp.status, 200, resp.read())
+
+    def agent_turn(self, on_event=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.proxy.server_address[1], timeout=60)
+        conn.request("POST", "/api/chat/stream",
+                     body=json.dumps({"prompt": "device-open", "agent": True}),
+                     headers={"content-type": "application/json"})
+        resp = conn.getresponse()
+        self.assertEqual(resp.status, 200)
+        chat_id = resp.getheader("x-chat-id")
+        events = []
+        try:
+            while True:
+                raw = resp.fp.readline()
+                if not raw:
+                    break
+                line = raw.decode("utf-8", "replace").strip()
+                if not line.startswith("data:"):
+                    continue
+                payload = line[5:].strip()
+                if payload == "[DONE]":
+                    break
+                event = json.loads(payload)
+                events.append(event)
+                if on_event:
+                    on_event(event)
+        finally:
+            conn.close()
+        return chat_id, events
+
+    @staticmethod
+    def events_of(events, kind):
+        return [e for e in events if e.get("type") == kind]
+
+    def test_a_device_call_waits_for_the_card_and_a_deny_never_executes_it(self):
+        bridge = FakeDeviceBridge()
+        self.addCleanup(bridge.stop)
+        publish_device_endpoint(self.runtime, bridge.name)
+        seen = {}
+
+        def on_event(event):
+            if event.get("type") == "command_request":
+                seen["request"] = event
+                self.assertEqual(bridge.connections, 0, "the app was called before the user decided")
+                self.decide(event["id"], "deny")
+
+        _, events = self.agent_turn(on_event)
+        request = seen.get("request")
+        self.assertIsNotNone(request, [e.get("type") for e in events])
+        self.assertEqual(request["tool"], "device")
+        self.assertEqual(request["action"], "open_app")
+        self.assertEqual(request["cwd"], "")
+        self.assertFalse(request["auto_run"])
+        self.assertEqual(request["reason"], "Open Settings")
+        self.assertTrue(request["command"].startswith("device: open_app "), request["command"])
+        result = self.events_of(events, "command_result")
+        self.assertEqual(len(result), 1, [e.get("type") for e in events])
+        self.assertEqual((result[0]["status"], result[0]["approval"], result[0]["tool"]),
+                         ("denied", "deny", "device"))
+        self.assertEqual(self.events_of(events, "agent_done")[-1]["reason"], "completed")
+        time.sleep(0.3)
+        self.assertEqual(bridge.connections, 0, "a denied device call must never reach the app")
+        self.assertEqual(bridge.frames, [])
+
+    def test_an_approved_call_round_trips_and_the_model_sees_the_result(self):
+        result_payload = {"package": "com.android.settings", "label": "Settings"}
+        bridge = FakeDeviceBridge(reply=lambda req: {"v": 1, "id": req["id"], "ok": True,
+                                                     "result": result_payload})
+        self.addCleanup(bridge.stop)
+        publish_device_endpoint(self.runtime, bridge.name)
+
+        def on_event(event):
+            if event.get("type") == "command_request":
+                self.decide(event["id"], "approve")
+
+        chat_id, events = self.agent_turn(on_event)
+        result = self.events_of(events, "command_result")
+        self.assertEqual(len(result), 1, [e.get("type") for e in events])
+        self.assertEqual((result[0]["status"], result[0]["approval"]), ("ok", "approve"))
+        self.assertEqual(json.loads(result[0]["output"]), {"ok": True, "result": result_payload})
+        self.assertEqual(len(bridge.frames), 1)
+        frame = bridge.frames[0]
+        self.assertEqual((frame["v"], frame["action"], frame["args"]),
+                         (1, "open_app", {"package": "com.android.settings"}))
+        # The persisted tool message and the model's next turn both rebuild the call from it.
+        chat = self.proxy.RequestHandlerClass.store.get(chat_id)
+        tools = [m for m in chat["messages"] if m.get("type") == "tool"]
+        self.assertEqual(len(tools), 1, chat["messages"])
+        self.assertEqual((tools[0]["tool"], tools[0]["action"]), ("device", "open_app"))
+        self.assertEqual(tools[0]["args"], {"package": "com.android.settings"})
+        upstream = qds.Handler._build_upstream_messages(None, chat, agent_mode=True)
+        calls = [m["content"] for m in upstream if m["role"] == "assistant" and '"tool": "device"' in m["content"]]
+        self.assertEqual(len(calls), 1, [m["role"] for m in upstream])
+        self.assertIn('"action": "open_app"', calls[0])
+        self.assertIn('"why": "Open Settings"', calls[0])
+        results = [m["content"] for m in upstream if m["role"] == "user" and "Device action open_app executed" in m["content"]]
+        self.assertEqual(len(results), 1, [m["content"] for m in upstream])
+
+    def test_an_approved_call_without_the_app_is_a_tool_error_not_a_failure(self):
+        def on_event(event):
+            if event.get("type") == "command_request":
+                self.decide(event["id"], "approve")
+
+        _, events = self.agent_turn(on_event)
+        result = self.events_of(events, "command_result")
+        self.assertEqual(len(result), 1, [e.get("type") for e in events])
+        self.assertEqual(result[0]["status"], "error")
+        self.assertEqual(json.loads(result[0]["output"])["error"], "bridge_unavailable")
+        self.assertEqual(self.events_of(events, "agent_done")[-1]["reason"], "completed")
+
+
 
 
 def write_shim(path, body):
