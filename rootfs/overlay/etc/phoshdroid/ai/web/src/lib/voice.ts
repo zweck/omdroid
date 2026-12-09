@@ -16,12 +16,21 @@ import type { UiAssistantPart } from './types.ts';
 export const VOICE_BRIDGE_KEY = 'OmdroidVoice';
 export const VOICE_EMIT_KEY = '__omdroidVoiceEmit';
 
-export type VoiceEventType = 'partial' | 'final' | 'error' | 'end' | 'speakStart' | 'speakDone';
+export type VoiceEventType =
+  | 'partial'
+  | 'final'
+  | 'level'
+  | 'error'
+  | 'end'
+  | 'speakStart'
+  | 'speakDone';
 
 export interface VoiceEvent {
   type: VoiceEventType;
   /** partial / final: the transcript so far. */
   text?: string;
+  /** level: the recogniser's onRmsChanged value, clamped to [-2, 10] by the bridge. */
+  db?: number;
   /** error: the SpeechRecognizer error code. */
   code?: number;
   message?: string;
@@ -80,7 +89,15 @@ export function isVoiceAvailable(): boolean {
   }
 }
 
-const KNOWN_TYPES: VoiceEventType[] = ['partial', 'final', 'error', 'end', 'speakStart', 'speakDone'];
+const KNOWN_TYPES: VoiceEventType[] = [
+  'partial',
+  'final',
+  'level',
+  'error',
+  'end',
+  'speakStart',
+  'speakDone',
+];
 
 /** Validates one bridge payload; anything unrecognised is dropped rather than rendered. */
 export function normalizeVoiceEvent(raw: unknown): VoiceEvent | null {
@@ -90,6 +107,7 @@ export function normalizeVoiceEvent(raw: unknown): VoiceEvent | null {
   if (!KNOWN_TYPES.includes(type as VoiceEventType)) return null;
   const event: VoiceEvent = { type: type as VoiceEventType };
   if (typeof obj.text === 'string') event.text = obj.text;
+  if (typeof obj.db === 'number' && Number.isFinite(obj.db)) event.db = obj.db;
   if (typeof obj.code === 'number') event.code = obj.code;
   if (typeof obj.message === 'string') event.message = obj.message;
   return event;
