@@ -1015,6 +1015,164 @@ await shot('16-voice-speaking-paper');
 await js(`window.__omdroidVoiceEmit(JSON.stringify({ type: 'speakDone' }))`);
 const voiceStarts = await js(`window.__voiceStarts || 0`);
 
+// ---- r21: voice-to-voice mode, the ASCII level meter and the hold before sending ----
+// The r20 block above left a transcript in the box and capture running: clear it, end capture
+// without a send, and reopen the mic so the base text this mode sees is empty.
+await clearInput();
+await js(`window.__omdroidVoiceEmit(JSON.stringify({ type: 'end' }))`);
+await sleep(150);
+await click('button[aria-label="Start voice input"]');
+await until(`!!document.querySelector('button[aria-label="Stop voice input"]')`, 'capture on a clean box');
+await click('button[aria-label="Voice options"]');
+await until(`!!document.querySelector('.voice-panel')`, 'voice panel for the mode');
+// The block above left send-on-final off; the hold commit below is exactly that preference.
+const modeSendOnFinal = await js(`document.querySelector('.voice-option')?.getAttribute('aria-checked')`);
+if (modeSendOnFinal !== 'true') {
+  await click('.voice-option');
+  await sleep(120);
+}
+await click('button[aria-label="Voice-to-voice mode"]');
+await until(`!!document.querySelector('.voice-dock')`, 'voice-to-voice dock');
+const startsAtMode = await js(`window.__voiceStarts || 0`);
+const modeChrome = await js(`(() => {
+  const box = document.querySelector('.composer-box');
+  const input = document.querySelector('.composer-input');
+  const meter = document.querySelector('.level-meter');
+  input?.focus();
+  return {
+    boxDisplay: box ? getComputedStyle(box).display : 'missing',
+    inputVisible: Boolean(input && input.offsetParent !== null),
+    focusTaken: document.activeElement === input,
+    dock: Boolean(document.querySelector('.voice-dock')),
+    meter: meter ? meter.textContent : '',
+  };
+})()`);
+if (modeChrome.boxDisplay !== 'none') {
+  throw new Error(`voice mode: the composer is still displayed (${modeChrome.boxDisplay})`);
+}
+if (modeChrome.inputVisible || modeChrome.focusTaken) {
+  throw new Error(`voice mode: the composer is still visible/focusable (${JSON.stringify(modeChrome)})`);
+}
+if (!modeChrome.dock) throw new Error('voice mode: no voice dock');
+if (!modeChrome.meter || modeChrome.meter.length < 12) {
+  throw new Error(`voice mode: the meter is ${JSON.stringify(modeChrome.meter)} (want >= 12 columns)`);
+}
+if (!/^_+$/.test(modeChrome.meter)) {
+  throw new Error(`voice mode: the idle meter is not a flat line (${JSON.stringify(modeChrome.meter)})`);
+}
+await shot('19-voice-mode-paper');
+
+// The meter is level-driven: a loud burst moves it, a quiet one is flat again, and with no
+// level events at all it never animates on its own (the idle-animation FAIL).
+const levelBurst = async (dbExpr) =>
+  js(`(async () => {
+    for (let i = 0; i < 16; i += 1) {
+      window.__omdroidVoiceEmit(JSON.stringify({ type: 'level', db: ${dbExpr} }));
+      await new Promise((resolve) => setTimeout(resolve, 75));
+    }
+    return true;
+  })()`);
+await levelBurst('6 + (i % 4)');
+const meterLoud = await js(`document.querySelector('.level-meter').textContent`);
+await shot('19b-voice-meter-loud-paper');
+await levelBurst('i % 3 === 0 ? -1 : -2');
+const meterQuiet = await js(`document.querySelector('.level-meter').textContent`);
+if (meterLoud === modeChrome.meter || new Set([...meterLoud]).size < 2) {
+  throw new Error(`voice mode: the meter did not move with speech (${JSON.stringify(meterLoud)})`);
+}
+if (meterQuiet !== modeChrome.meter) {
+  throw new Error(`voice mode: a quiet room is not flat (${JSON.stringify(meterQuiet)})`);
+}
+if (meterLoud === meterQuiet) {
+  throw new Error('voice mode: the loud and quiet frames are identical');
+}
+await sleep(700);
+const idleMeterA = await js(`document.querySelector('.level-meter').textContent`);
+await sleep(350);
+const idleMeterB = await js(`document.querySelector('.level-meter').textContent`);
+if (idleMeterA !== idleMeterB || !/^_+$/.test(idleMeterA)) {
+  throw new Error(`voice mode: the meter animates with no level events (${JSON.stringify({ idleMeterA, idleMeterB })})`);
+}
+
+// The hold: a final arms a window instead of sending. The dock counts down, the message is not
+// in the thread, and it lands only when the window closes — the owner's "it submits while you're
+// thinking".
+const userRowsBefore = await js(`document.querySelectorAll('.msg-row--user').length`);
+await js(`window.__omdroidVoiceEmit(JSON.stringify({ type: 'partial', text: 'check the disk usage' }))`);
+await sleep(120);
+await js(`window.__omdroidVoiceEmit(JSON.stringify({ type: 'final', text: 'check the disk usage' }))`);
+await until(
+  `/sending in \\d s/.test(document.querySelector('.voice-dock__state')?.textContent || '')`,
+  'the hold countdown',
+  3000,
+);
+const heldNow = await js(`({
+  state: document.querySelector('.voice-dock__state')?.textContent || '',
+  transcript: document.querySelector('.voice-dock__transcript')?.textContent || '',
+  userRows: document.querySelectorAll('.msg-row--user').length,
+  sendNow: Boolean(document.querySelector('.voice-dock__btn--primary')),
+})`);
+if (heldNow.userRows !== userRowsBefore) {
+  throw new Error(`the hold sent the question early (${JSON.stringify(heldNow)})`);
+}
+if (!heldNow.state.includes('sending in')) {
+  throw new Error(`the hold has no countdown (${JSON.stringify(heldNow)})`);
+}
+if (!heldNow.transcript.includes('check the disk usage')) {
+  throw new Error(`the dock does not show the held transcript (${JSON.stringify(heldNow)})`);
+}
+if (!heldNow.sendNow) throw new Error('the hold has no Send now control');
+await shot('19c-voice-hold-paper');
+await until(
+  `document.querySelectorAll('.msg-row--user').length === ${userRowsBefore + 1} && ` +
+    `[...document.querySelectorAll('.msg-row--user')].some((row) => row.textContent.includes('check the disk usage'))`,
+  'the held question to send when the window closed',
+  8000,
+);
+await until(`!!document.querySelector('button[aria-label="Send message"]')`, 'the held turn to settle', 20000);
+await shot('19d-voice-mode-answered-paper');
+
+// The mode outlives the bridge: `end` and an error do not drop it, and after `speakDone` capture
+// reopens by itself (hands-free, which the mode implies).
+await js(`window.__omdroidVoiceEmit(JSON.stringify({ type: 'end' }))`);
+await sleep(200);
+const inMode = () =>
+  js(`Boolean(document.querySelector('.voice-dock')) && getComputedStyle(document.querySelector('.composer-box')).display === 'none'`);
+if (!(await inMode())) throw new Error('an end event dropped voice-to-voice mode');
+await js(`window.__omdroidVoiceEmit(JSON.stringify({ type: 'error', code: 7, message: 'no speech' }))`);
+await sleep(200);
+if (!(await inMode())) throw new Error('an error dropped voice-to-voice mode');
+const startsBeforeDone = await js(`window.__voiceStarts || 0`);
+await js(`window.__omdroidVoiceEmit(JSON.stringify({ type: 'speakStart' }))`);
+await sleep(150);
+await js(`window.__omdroidVoiceEmit(JSON.stringify({ type: 'speakDone' }))`);
+await until(`(window.__voiceStarts || 0) > ${startsBeforeDone}`, 'the mode to re-arm capture after speakDone', 4000);
+const modeStartsAfterDone = await js(`window.__voiceStarts || 0`);
+await shot('19e-voice-mode-rearmed-paper');
+
+// Explicit exit: the composer comes back and the dock goes.
+await click('button[aria-label="Exit voice mode"]');
+await until(`!document.querySelector('.voice-dock')`, 'the voice dock to close');
+await until(`getComputedStyle(document.querySelector('.composer-box')).display !== 'none'`, 'the composer back');
+const exitState = await js(`({
+  listening: document.querySelector('button[aria-label="Stop voice input"]') !== null,
+  composer: getComputedStyle(document.querySelector('.composer-box')).display,
+})`);
+if (exitState.listening) throw new Error('voice mode exit left capture running');
+if (exitState.composer === 'none') throw new Error('voice mode exit did not restore the composer');
+if (await js(`!!document.querySelector('.voice-strip--error .link-btn')`)) {
+  await click('.voice-strip--error .link-btn');
+}
+await clearInput();
+await blurInput();
+const voiceModeLog = {
+  columns: modeChrome.meter.length,
+  loud: meterLoud,
+  quiet: meterQuiet,
+  startsAtMode,
+  startsAfterSpeakDone: modeStartsAfterDone,
+};
+
 // r20: the failure path. Taking the page offline makes the next send fail for real, so the live
 // turn renders its error with Retry — no stubbed state.
 await viewport(412, 892, 'dark');
@@ -1850,6 +2008,10 @@ console.log(`composer box top/bottom/innerHeight with keyboard open: ${composer.
 console.log(`message-actions opacity, no hover -> hovered: ${opacityBefore} -> ${opacityAfter} (this browser matches hover:hover: ${hoverMedia})`);
 console.log(`sidebar search "python": ${searchRows} row(s); cleared: ${clearedRows} row(s)`);
 console.log(`voice: bridge starts ${voiceStarts}; committed transcript ${JSON.stringify(committed)}`);
+console.log(
+  `VOICE_MODE columns=${voiceModeLog.columns} starts=${voiceModeLog.startsAtMode}->${voiceModeLog.startsAfterSpeakDone} ` +
+    `loud=${JSON.stringify(voiceModeLog.loud)} quiet=${JSON.stringify(voiceModeLog.quiet)}`,
+);
 for (const f of shots) console.log(f);
 ws.close();
 children.forEach((c) => c.kill('SIGTERM'));

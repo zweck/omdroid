@@ -2419,6 +2419,106 @@ textarea:focus-visible,
   background: var(--ink);
 }
 
+/* ---- r21: the hold countdown and voice-to-voice mode, same vocabulary ---- */
+.voice-strip--hold {
+  gap: 12px;
+  border-left-color: var(--ink);
+}
+
+/* The composer stays in the DOM (the send path and the harnesses read it) but leaves the page:
+   not visible, not focusable, not a tap target. */
+.composer-box--voice-hidden {
+  display: none;
+}
+
+.voice-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 0 8px;
+}
+
+.voice-dock__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+}
+
+.voice-dock__state {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.voice-dock__exit,
+.voice-dock__btn {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--control-border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.voice-dock__exit:hover,
+.voice-dock__btn:hover {
+  border-color: var(--ink);
+}
+
+.voice-dock__btn--primary {
+  border: 2px solid var(--ink);
+  padding: 0 13px;
+  background: var(--accent-ink);
+  color: var(--paper);
+  font-weight: 700;
+}
+
+.voice-dock__actions {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.voice-dock__actions .voice-dock__btn {
+  flex: 1 1 0;
+}
+
+.voice-dock__transcript {
+  min-height: 18px;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+/* One row of ASCII level columns, driven by the bridge's `level` events only. */
+.level-meter {
+  min-height: 26px;
+  padding: 4px 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  line-height: 1.2;
+  letter-spacing: 0.16em;
+  white-space: pre;
+}
+
+.level-meter--flat {
+  color: var(--ink-3);
+}
+
 .link-btn {
   flex-shrink: 0;
   min-height: 36px;

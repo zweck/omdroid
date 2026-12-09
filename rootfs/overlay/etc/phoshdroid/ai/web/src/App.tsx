@@ -78,6 +78,7 @@ import {
   type VoiceEvent,
   type VoiceUiState,
 } from './lib/voice.ts';
+import { shouldResumeCapture, voiceModeSurvives } from './lib/voiceMode.ts';
 import {
   beginDrawerGesture,
   drawerDragOffsetPx,
@@ -228,6 +229,9 @@ export const App: React.FC = () => {
   const [voiceAvailable] = useState<boolean>(() => isVoiceAvailable());
   const [voice, setVoice] = useState<VoiceUiState>(IDLE_VOICE_STATE);
   const [voicePrefs, setVoicePrefs] = useState<VoicePrefs>(readVoicePrefs);
+  // Voice-to-voice: the text composer is gone, capture keeps running across turns and the level
+  // meter is the surface. Only the explicit mode control leaves it (CONTRACT v2).
+  const [voiceMode, setVoiceMode] = useState<boolean>(false);
   const [themeChoice, setThemeChoice] = useState<ThemeChoice>(readThemeChoice);
   const [systemDark, setSystemDark] = useState<boolean>(prefersDarkScheme);
   const theme = resolveTheme(themeChoice, systemDark);
@@ -410,16 +414,23 @@ export const App: React.FC = () => {
   useEffect(
     () =>
       subscribeVoice((event: VoiceEvent) => {
+        // `level` feeds the meter's own subscription: 12 Hz of microphone data must not re-render
+        // the whole app.
+        if (event.type === 'level') return;
+        // CONTRACT v2: only the explicit mode control leaves voice-to-voice mode. No bridge event
+        // — `end` and `error` included — may drop it.
+        if (!voiceModeSurvives(event.type)) setVoiceMode(false);
         if (event.type === 'partial') {
           setVoice((prev) => ({ ...prev, partial: event.text ?? '' }));
           return;
         }
         if (event.type === 'final') {
+          // A final no longer ends capture: the bridge restarts the recogniser and `end` is the
+          // only signal that capture truly stopped. The transcript effect arms the hold.
           const text = (event.text ?? '').trim();
           voiceSeqRef.current += 1;
           setVoice((prev) => ({
             ...prev,
-            listening: false,
             partial: '',
             final: text ? { text, seq: voiceSeqRef.current } : prev.final,
           }));
@@ -447,17 +458,35 @@ export const App: React.FC = () => {
     [],
   );
 
-  // Hands-free: once a spoken answer has finished, the mic reopens by itself.
+  // Hands-free: once a spoken answer has finished, the mic reopens by itself. Voice-to-voice mode
+  // implies it, which is what keeps the mode listening across turns.
   const wasSpeakingRef = useRef<boolean>(false);
   useEffect(() => {
     const wasSpeaking = wasSpeakingRef.current;
     wasSpeakingRef.current = voice.speaking;
-    if (!wasSpeaking || voice.speaking) return;
-    if (!voicePrefs.handsFree || !voiceAvailable || isStreaming || voice.error) return;
+    const resume = shouldResumeCapture({
+      wasSpeaking,
+      speaking: voice.speaking,
+      listening: voice.listening,
+      available: voiceAvailable,
+      streaming: isStreaming,
+      error: Boolean(voice.error),
+      modeActive: voiceMode,
+      handsFree: voicePrefs.handsFree,
+    });
+    if (!resume) return;
     if (startListening()) {
       setVoice((prev) => ({ ...prev, listening: true, partial: '' }));
     }
-  }, [voice.speaking, voice.error, voicePrefs.handsFree, voiceAvailable, isStreaming]);
+  }, [
+    voice.speaking,
+    voice.listening,
+    voice.error,
+    voicePrefs.handsFree,
+    voiceMode,
+    voiceAvailable,
+    isStreaming,
+  ]);
 
   // Leaving the screen ends recognition, working tone, and speech; a backgrounded page goes quiet.
   useEffect(() => {
@@ -1157,6 +1186,36 @@ export const App: React.FC = () => {
     }
   }, [voice.listening]);
 
+  /** Reopens the mic without the toggle semantics ("Keep listening", the mode's Speak control). */
+  const handleResumeListening = useCallback(() => {
+    if (voice.listening) return;
+    if (startListening()) {
+      setVoice((prev) => ({ ...prev, listening: true, partial: '', error: null }));
+    }
+  }, [voice.listening]);
+
+  /** Voice-to-voice mode implies hands-free: that preference is the lever capture re-arms on. */
+  const handleEnterVoiceMode = useCallback(() => {
+    setVoiceMode(true);
+    setVoicePrefs((prev) => {
+      if (prev.handsFree) return prev;
+      const next = { ...prev, handsFree: true };
+      writeVoicePrefs(next);
+      return next;
+    });
+    if (!voice.listening && startListening()) {
+      setVoice((prev) => ({ ...prev, listening: true, partial: '', error: null }));
+    }
+  }, [voice.listening]);
+
+  /** The one control that leaves the mode; it also ends capture and speech. */
+  const handleExitVoiceMode = useCallback(() => {
+    setVoiceMode(false);
+    stopListening();
+    stopSpeaking();
+    setVoice((prev) => ({ ...prev, listening: false, partial: '', speaking: false }));
+  }, []);
+
   const handleStopSpeaking = useCallback(() => {
     stopSpeaking();
     setVoice((prev) => ({ ...prev, speaking: false }));
@@ -1325,10 +1384,14 @@ export const App: React.FC = () => {
               voiceAvailable={voiceAvailable}
               voice={voice}
               voicePrefs={voicePrefs}
+              voiceMode={voiceMode}
               onToggleListening={handleToggleListening}
+              onResumeListening={handleResumeListening}
               onStopSpeaking={handleStopSpeaking}
               onToggleVoicePref={handleToggleVoicePref}
               onDismissVoiceError={handleDismissVoiceError}
+              onEnterVoiceMode={handleEnterVoiceMode}
+              onExitVoiceMode={handleExitVoiceMode}
             />
           </main>
 

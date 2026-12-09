@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   ActionBarPrimitive,
   AuiIf,
@@ -21,6 +21,21 @@ import {
   type StreamingSpeechSession,
   type VoiceUiState,
 } from '../lib/voice.ts';
+import {
+  HOLD_MS,
+  armHold,
+  cancelHold,
+  commitHold,
+  countdownLabel,
+  dropPartial,
+  emptyHold,
+  heldText,
+  noteSpeech,
+  shouldCommit,
+  type UtteranceHold,
+} from '../lib/utterance.ts';
+import { voiceModeChrome } from '../lib/voiceMode.ts';
+import { LevelMeter } from './LevelMeter.tsx';
 import {
   analyzeWorkMask,
   finalAnswerText,
@@ -503,15 +518,19 @@ function useAtBottom(): boolean {
 
 interface VoiceToggleProps {
   prefs: { sendOnFinal: boolean; handsFree: boolean };
+  voiceMode: boolean;
   disabled: boolean;
   onToggle: (key: 'sendOnFinal' | 'handsFree') => void;
+  onEnterVoiceMode: () => void;
 }
 
-/** The two voice preferences that need a control rather than a sentence in a dialog. */
+/** The voice preferences that need a control rather than a sentence in a dialog. */
 const VoicePanel: React.FC<VoiceToggleProps & { panelRef: React.Ref<HTMLDivElement> }> = ({
   prefs,
+  voiceMode,
   disabled,
   onToggle,
+  onEnterVoiceMode,
   panelRef,
 }) => (
   <div className="voice-panel" role="group" aria-label="Voice options" ref={panelRef}>
@@ -525,7 +544,7 @@ const VoicePanel: React.FC<VoiceToggleProps & { panelRef: React.Ref<HTMLDivEleme
     >
       <span className="voice-option__text">
         <span className="voice-option__label">Send on final</span>
-        <span className="voice-option__sub">Send the moment you stop talking</span>
+        <span className="voice-option__sub">Send after the listening pause, not on the first final</span>
       </span>
       <span
         className={`voice-switch${prefs.sendOnFinal ? ' voice-switch--on' : ''}`}
@@ -549,6 +568,21 @@ const VoicePanel: React.FC<VoiceToggleProps & { panelRef: React.Ref<HTMLDivEleme
         aria-hidden="true"
       />
     </button>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={voiceMode}
+      aria-label="Voice-to-voice mode"
+      className="voice-option"
+      disabled={disabled}
+      onClick={onEnterVoiceMode}
+    >
+      <span className="voice-option__text">
+        <span className="voice-option__label">Voice-to-voice</span>
+        <span className="voice-option__sub">No text box, level meter, hands-free turns</span>
+      </span>
+      <span className={`voice-switch${voiceMode ? ' voice-switch--on' : ''}`} aria-hidden="true" />
+    </button>
   </div>
 );
 
@@ -567,10 +601,14 @@ interface ChatThreadProps {
   voiceAvailable: boolean;
   voice: VoiceUiState;
   voicePrefs: { sendOnFinal: boolean; handsFree: boolean };
+  voiceMode: boolean;
   onToggleListening: () => void;
+  onResumeListening: () => void;
   onStopSpeaking: () => void;
   onToggleVoicePref: (key: 'sendOnFinal' | 'handsFree') => void;
   onDismissVoiceError: () => void;
+  onEnterVoiceMode: () => void;
+  onExitVoiceMode: () => void;
 }
 
 export const ChatThread: React.FC<ChatThreadProps> = ({
@@ -588,10 +626,14 @@ export const ChatThread: React.FC<ChatThreadProps> = ({
   voiceAvailable,
   voice,
   voicePrefs,
+  voiceMode,
   onToggleListening,
+  onResumeListening,
   onStopSpeaking,
   onToggleVoicePref,
   onDismissVoiceError,
+  onEnterVoiceMode,
+  onExitVoiceMode,
 }) => {
   const aui = useAui();
   const atBottom = useAtBottom();
@@ -623,6 +665,12 @@ export const ChatThread: React.FC<ChatThreadProps> = ({
   useEffect(() => {
     if (isStreaming) setVoiceMenuOpen(false);
   }, [isStreaming]);
+
+  // Entering voice-to-voice hides the composer the panel lives in: leaving the panel open would
+  // pop it back over the thread on exit.
+  useEffect(() => {
+    if (voiceMode) setVoiceMenuOpen(false);
+  }, [voiceMode]);
 
   // Brief non-colour confirmation when a message is dispatched (cleared on stream end or timer).
   const [justSent, setJustSent] = useState(false);
@@ -675,13 +723,81 @@ export const ChatThread: React.FC<ChatThreadProps> = ({
     return () => observer.disconnect();
   }, []);
 
-  // The transcript writes straight into the composer: base text (whatever was there when the mic
-  // opened) plus the live partial, then the committed final on top of it.
+  // ---- the hold-before-sending machine -------------------------------------------------------
+  // A recogniser `final` arms a 2.2 s window instead of sending. The transcript merges across
+  // sessions (the tail the recogniser re-emits is stripped, never repeated), any new partial
+  // restarts the window, and only its expiry — or an explicit Send now / stop — commits. The
+  // machine itself is pure (lib/utterance.ts); this component owns the clock and the one send.
+  const [hold, setHold] = useState<UtteranceHold>(emptyHold);
+  const holdRef = useRef<UtteranceHold>(hold);
+  const setHoldState = useCallback(
+    (next: UtteranceHold) => {
+      holdRef.current = next;
+      setHold(next);
+    },
+    [setHold],
+  );
+  const [tickAt, setTickAt] = useState<number>(() => Date.now());
+  const sendOnFinal = voicePrefs.sendOnFinal;
   const voiceBaseRef = useRef('');
   const lastWrittenRef = useRef<string | null>(null);
   const listeningRef = useRef(false);
-  const committedSeqRef = useRef(0);
+  const finalSeqRef = useRef(0);
+  // Set between setText() and send(): a partial arriving in that window must not rewrite the
+  // composer with a different sentence than the one being sent.
+  const sendingRef = useRef(false);
 
+  /** Mirrors the machine into the composer: the text the user typed plus the merged transcript. */
+  const writeComposer = useCallback(
+    (state: UtteranceHold) => {
+      if (sendingRef.current) return;
+      const api = composerApi(aui);
+      if (!api) return;
+      const next = `${voiceBaseRef.current}${heldText(state)}`;
+      if (next === lastWrittenRef.current) return;
+      lastWrittenRef.current = next;
+      api.setText(next);
+    },
+    [aui],
+  );
+
+  /** Commits the held transcript as one message, exactly once. */
+  const commitHoldNow = useCallback(() => {
+    const { state, text } = commitHold(holdRef.current);
+    if (!text) return;
+    setHoldState(state);
+    const base = voiceBaseRef.current;
+    voiceBaseRef.current = '';
+    const full = `${base}${text}`.trimStart();
+    lastWrittenRef.current = full;
+    sendingRef.current = true;
+    const api = composerApi(aui);
+    api?.setText(full);
+    markVoicePrompt();
+    window.setTimeout(() => {
+      composerApi(aui)?.send();
+    }, 0);
+  }, [aui, setHoldState]);
+
+  /** "Keep listening": that was wrong — drop the transcript, restore the typed base, stay hot. */
+  const handleKeepListening = useCallback(() => {
+    setHoldState(cancelHold(holdRef.current));
+    const base = voiceBaseRef.current;
+    lastWrittenRef.current = base;
+    composerApi(aui)?.setText(base);
+    onResumeListening();
+  }, [aui, onResumeListening, setHoldState]);
+
+  /** An explicit stop: commit what is held (no hold window); stop when nothing was said. */
+  const handleStopAndSend = useCallback(() => {
+    if (heldText(holdRef.current).trim()) {
+      commitHoldNow();
+      return;
+    }
+    if (voice.listening) onToggleListening();
+  }, [commitHoldNow, onToggleListening, voice.listening]);
+
+  // A new recognition starts a new utterance; whatever the user had typed stays as the base.
   useEffect(() => {
     if (voice.listening && !listeningRef.current) {
       const api = composerApi(aui);
@@ -689,59 +805,99 @@ export const ChatThread: React.FC<ChatThreadProps> = ({
       const existing = typeof state?.text === 'string' ? state.text.trim() : '';
       voiceBaseRef.current = existing ? `${existing} ` : '';
       lastWrittenRef.current = null;
+      sendingRef.current = false;
+      setHoldState(emptyHold());
     }
     listeningRef.current = voice.listening;
-  }, [aui, voice.listening]);
+  }, [aui, setHoldState, voice.listening]);
 
+  // A partial extends the utterance and restarts the window while a hold is armed. That reset is
+  // the thinking pause: as long as speech keeps arriving, nothing is submitted.
   useEffect(() => {
-    if (!voice.listening) return;
-    const api = composerApi(aui);
-    if (!api) return;
-    const next = voiceBaseRef.current + voice.partial;
-    if (next === lastWrittenRef.current) return;
-    lastWrittenRef.current = next;
-    api.setText(next);
-  }, [aui, voice.listening, voice.partial]);
+    if (!voice.listening || sendingRef.current) return;
+    if (voice.partial === holdRef.current.partial) return;
+    const next = noteSpeech(holdRef.current, voice.partial, Date.now());
+    setHoldState(next);
+    writeComposer(next);
+  }, [setHoldState, voice.listening, voice.partial, writeComposer]);
 
-  const sendOnFinal = voicePrefs.sendOnFinal;
+  // A final arms the hold and never sends by itself; `sendOnFinal: false` keeps accumulating the
+  // transcript with no timer, so only Send now or the stop control commits.
   useEffect(() => {
     const final = voice.final;
-    if (!final || final.seq === committedSeqRef.current) return;
-    committedSeqRef.current = final.seq;
-    const api = composerApi(aui);
-    const committed = `${voiceBaseRef.current}${final.text}`.trimStart();
-    if (sendOnFinal) {
-      api?.setText(committed);
-      voiceBaseRef.current = '';
-      lastWrittenRef.current = null;
-      markVoicePrompt();
-      window.setTimeout(() => {
-        composerApi(aui)?.send();
-      }, 0);
-      return;
-    }
-    voiceBaseRef.current = `${committed} `;
-    lastWrittenRef.current = voiceBaseRef.current;
-    api?.setText(voiceBaseRef.current);
-  }, [aui, sendOnFinal, voice.final]);
+    if (!final || final.seq === finalSeqRef.current) return;
+    finalSeqRef.current = final.seq;
+    const next = armHold(holdRef.current, final.text, Date.now(), HOLD_MS, sendOnFinal);
+    setHoldState(next);
+    writeComposer(next);
+  }, [sendOnFinal, setHoldState, voice.final, writeComposer]);
 
+  // Capture stopping for real is not a final: an unfinalised partial is a thought that never
+  // finished. The finals already merged keep their hold and commit when the window closes.
+  useEffect(() => {
+    if (voice.listening || sendingRef.current) return;
+    const next = dropPartial(holdRef.current);
+    if (next === holdRef.current) return;
+    setHoldState(next);
+    writeComposer(next);
+  }, [setHoldState, voice.listening, writeComposer]);
+
+  // One clock for the countdown and the expiry: while a hold is armed, tick the label and commit
+  // the moment the window closes.
+  useEffect(() => {
+    if (!hold.deadline) return;
+    const tick = () => {
+      setTickAt(Date.now());
+      if (shouldCommit(holdRef.current, Date.now())) commitHoldNow();
+    };
+    tick();
+    const timer = window.setInterval(tick, 120);
+    return () => window.clearInterval(timer);
+  }, [commitHoldNow, hold.deadline]);
+
+  // A message dispatched by any other route (the Send button, a suggestion) owns the composer
+  // now: a pending utterance must not commit a second time behind it.
+  useEffect(() => {
+    if (!isStreaming) return;
+    sendingRef.current = false;
+    if (holdRef.current.text || holdRef.current.partial || holdRef.current.deadline) {
+      setHoldState(emptyHold());
+      voiceBaseRef.current = '';
+    }
+  }, [isStreaming, setHoldState]);
+
+  // The answer being read aloud outranks the mic in the strip: with continuous capture the page
+  // is still listening while the reply plays, and "Listening…" would hide what is happening.
   const voiceStrip = voice.error
     ? {
         kind: 'error' as const,
         icon: <AlertTriangle size={13} aria-hidden="true" />,
         text: voice.error,
       }
-    : voice.listening
-      ? { kind: 'listening' as const, icon: null, text: 'Listening…' }
-      : voice.speaking
-        ? {
-            kind: 'speaking' as const,
-            icon: <VolumeX size={13} aria-hidden="true" />,
-            text: voicePrefs.handsFree
-              ? 'Reading the answer aloud · the mic reopens after it'
-              : 'Reading the answer aloud',
-          }
+    : voice.speaking
+      ? {
+          kind: 'speaking' as const,
+          icon: <VolumeX size={13} aria-hidden="true" />,
+          text: voicePrefs.handsFree
+            ? 'Reading the answer aloud · the mic reopens after it'
+            : 'Reading the answer aloud',
+        }
+      : voice.listening
+        ? { kind: 'listening' as const, icon: null, text: 'Listening…' }
         : null;
+
+  const chrome = voiceModeChrome(voiceMode);
+  const holdLabel = countdownLabel(hold, tickAt);
+  const holding = holdLabel !== null;
+  const dockState = voice.error
+    ? voice.error
+    : holdLabel
+      ? holdLabel
+      : voice.speaking
+        ? 'Reading the answer aloud'
+        : voice.listening
+          ? 'Listening…'
+          : 'Voice-to-voice · tap speak';
 
   const modelLabel = engineModel || selectedModel || 'no model';
   const stateLabel = engineState;
@@ -857,7 +1013,57 @@ export const ChatThread: React.FC<ChatThreadProps> = ({
       </div>
 
       <div className="composer-dock">
-        <ComposerPrimitive.Root className="composer-box" data-sent={justSent ? 'true' : undefined}>
+        {chrome.dockVisible && (
+          <div className="voice-dock" role="region" aria-label="Voice-to-voice mode">
+            <div className="voice-dock__head">
+              <span className="voice-dock__state" role="status" aria-live="polite">
+                {dockState}
+              </span>
+              <button
+                type="button"
+                className="voice-dock__exit"
+                aria-label="Exit voice mode"
+                onClick={onExitVoiceMode}
+              >
+                exit
+              </button>
+            </div>
+            <LevelMeter active={voiceMode} />
+            {heldText(hold) && (
+              <div className="voice-dock__transcript" aria-live="polite">
+                {heldText(hold)}
+              </div>
+            )}
+            <div className="voice-dock__actions">
+              {holding ? (
+                <>
+                  <button
+                    type="button"
+                    className="voice-dock__btn voice-dock__btn--primary"
+                    onClick={commitHoldNow}
+                  >
+                    Send now
+                  </button>
+                  <button type="button" className="voice-dock__btn" onClick={handleKeepListening}>
+                    Keep listening
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="voice-dock__btn voice-dock__btn--primary"
+                  onClick={voice.listening ? handleStopAndSend : onResumeListening}
+                >
+                  {voice.listening ? 'Stop and send' : 'Speak'}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        <ComposerPrimitive.Root
+          className={`composer-box${chrome.composerVisible ? '' : ' composer-box--voice-hidden'}`}
+          data-sent={justSent ? 'true' : undefined}
+        >
           {voiceStrip && (
             <div
               className={`voice-strip${voiceStrip.kind === 'error' ? ' voice-strip--error' : ''}${
@@ -878,10 +1084,24 @@ export const ChatThread: React.FC<ChatThreadProps> = ({
           {voiceMenuOpen && voiceAvailable && (
             <VoicePanel
               prefs={voicePrefs}
+              voiceMode={voiceMode}
               disabled={isStreaming}
               onToggle={onToggleVoicePref}
+              onEnterVoiceMode={onEnterVoiceMode}
               panelRef={voiceMenuRef}
             />
+          )}
+
+          {holding && chrome.composerVisible && (
+            <div className="voice-strip voice-strip--hold" role="status" aria-live="polite">
+              <span className="voice-strip__text">{holdLabel}</span>
+              <button type="button" className="link-btn" onClick={commitHoldNow}>
+                Send now
+              </button>
+              <button type="button" className="link-btn" onClick={handleKeepListening}>
+                Keep listening
+              </button>
+            </div>
           )}
 
           <div className="composer-line">
@@ -921,7 +1141,7 @@ export const ChatThread: React.FC<ChatThreadProps> = ({
                         : ''
                   }`}
                   data-mic-state={micState.state}
-                  onClick={onToggleListening}
+                  onClick={voice.listening ? handleStopAndSend : onToggleListening}
                   disabled={isStreaming}
                   aria-pressed={voice.listening}
                   aria-label={voice.listening ? 'Stop voice input' : 'Start voice input'}

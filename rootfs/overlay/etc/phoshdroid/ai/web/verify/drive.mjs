@@ -88,6 +88,7 @@ import {
   extractSpeakableText,
   finalAnswerRawFromParts,
   isVoiceAvailable,
+  normalizeVoiceEvent,
   setVoiceWorking,
   speakFinalAnswer,
   speakText,
@@ -99,6 +100,29 @@ import {
   subscribeVoice,
   voiceErrorMessage,
 } from '../src/lib/voice.ts';
+import {
+  HOLD_MS,
+  armHold,
+  cancelHold,
+  commitHold,
+  countdownLabel,
+  dropPartial,
+  emptyHold,
+  heldText,
+  mergeTranscript,
+  noteSpeech,
+  shouldCommit,
+} from '../src/lib/utterance.ts';
+import {
+  LEVEL_MAX_DB,
+  LEVEL_MIN_DB,
+  METER_COLUMNS,
+  clampLevel,
+  isFlatFrame,
+  levelIndex,
+  meterFrame,
+} from '../src/lib/meter.ts';
+import { shouldResumeCapture, voiceModeChrome, voiceModeSurvives } from '../src/lib/voiceMode.ts';
 import {
   DRAWER_COMMIT_DISTANCE_PX,
   DRAWER_EDGE_ZONE_PX,
@@ -1397,6 +1421,7 @@ async function main() {
     for (const frame of [
       { type: 'partial', text: 'hel' },
       { type: 'final', text: 'hello there' },
+      { type: 'level', db: 4.5 },
       { type: 'error', code: 7, message: 'no speech' },
       { type: 'end' },
       { type: 'speakStart' },
@@ -1409,11 +1434,12 @@ async function main() {
     off();
     emit(JSON.stringify({ type: 'final', text: 'after unsubscribe' }));
     const order = seen.map((e) => e.type).join(',');
-    assert(order === 'partial,final,error,end,speakStart,speakDone', `fan-out: ${order}`);
+    assert(order === 'partial,final,level,error,end,speakStart,speakDone', `fan-out: ${order}`);
     assert(seen[1].text === 'hello there', `final text: ${seen[1].text}`);
-    assert(voiceErrorMessage(seen[2]).includes('No speech heard'), voiceErrorMessage(seen[2]));
+    assert(seen[2].db === 4.5, `level db: ${seen[2].db}`);
+    assert(voiceErrorMessage(seen[3]).includes('No speech heard'), voiceErrorMessage(seen[3]));
     delete globalThis.OmdroidVoice;
-    return `6 events in order, 2 junk frames dropped, unsubscribe held`;
+    return `7 events in order, 2 junk frames dropped, unsubscribe held`;
   });
   await check('V3', 'speech chunks: sentences at enders, markdown stripped, tail flushed', async () => {
     const chunker = new SpeechChunker();
@@ -1557,6 +1583,130 @@ async function main() {
     } finally {
       delete globalThis.OmdroidVoice;
     }
+  });
+  // ---- r21: the hold before sending, the transcript merge, voice-to-voice mode and the meter ----
+  await check('H1', `hold: a final arms ${HOLD_MS} ms, commits once on expiry, never before`, async () => {
+    const t0 = 1_000_000;
+    let state = armHold(emptyHold(), 'which kernel is this phone running', t0);
+    assert(HOLD_MS === 2200, `HOLD_MS=${HOLD_MS}`);
+    assert(!shouldCommit(state, t0), 'committed the instant the final arrived');
+    assert(!shouldCommit(state, t0 + HOLD_MS - 1), 'committed before the window closed');
+    assert(shouldCommit(state, t0 + HOLD_MS), 'did not commit when the window closed');
+    assert(countdownLabel(state, t0) === 'sending in 2 s', `countdown at arm: ${countdownLabel(state, t0)}`);
+    assert(countdownLabel(state, t0 + 1800) === 'sending in 1 s', `countdown near expiry: ${countdownLabel(state, t0 + 1800)}`);
+    const first = commitHold(state);
+    state = first.state;
+    assert(first.text === 'which kernel is this phone running', first.text);
+    assert(!shouldCommit(state, t0 + HOLD_MS + 10_000), 'committed twice');
+    assert(state.seq === 1, `seq ${state.seq}`);
+    return `armed ${HOLD_MS} ms · silent until expiry · one commit`;
+  });
+  await check('H2', 'hold: a partial resets the window and extends the transcript (the thinking pause)', async () => {
+    const t0 = 2_000_000;
+    let state = armHold(emptyHold(), 'how much disk space is left', t0);
+    state = noteSpeech(state, 'on the data partition', t0 + 1500);
+    assert(!shouldCommit(state, t0 + HOLD_MS), 'the old deadline still committed after new speech');
+    assert(shouldCommit(state, t0 + 1500 + HOLD_MS), 'the reset window never committed');
+    const first = commitHold(state);
+    assert(
+      first.text === 'how much disk space is left on the data partition',
+      `reset transcript: ${JSON.stringify(first.text)}`,
+    );
+    const kept = cancelHold(state);
+    assert(kept.text === '' && kept.partial === '' && kept.deadline === 0, 'Keep listening kept the transcript');
+    // A partial that never became a final is not a finished thought.
+    const dropped = dropPartial(noteSpeech(armHold(emptyHold(), 'run df', t0), 'minus h', t0 + 100));
+    assert(heldText(dropped) === 'run df', `a dropped partial leaked: ${heldText(dropped)}`);
+    return `deadline reset +${HOLD_MS} ms after the partial · "${first.text}"`;
+  });
+  await check('H3', 'hold: sendOnFinal:false arms no timer, so nothing ever auto-commits', async () => {
+    const t0 = 3_000_000;
+    let state = armHold(emptyHold(), 'what changed in the launcher', t0, HOLD_MS, false);
+    assert(countdownLabel(state, t0) === null, 'a countdown rendered with auto-send off');
+    assert(!shouldCommit(state, t0 + HOLD_MS * 100), 'auto-committed with sendOnFinal off');
+    state = armHold(state, 'since the last release', t0 + 100, HOLD_MS, false);
+    assert(
+      heldText(state) === 'what changed in the launcher since the last release',
+      `transcript with auto off: ${heldText(state)}`,
+    );
+    const manual = commitHold(state);
+    assert(manual.text === 'what changed in the launcher since the last release', manual.text);
+    return 'no timer, no countdown, transcript kept, explicit commit works';
+  });
+  await check('H4', 'transcript merge: the re-emitted tail collapses once; short overlaps and case are safe', async () => {
+    const cases = [
+      [
+        'which kernel is this phone running',
+        'this phone running a custom build',
+        'which kernel is this phone running a custom build',
+      ],
+      ['check the disk', 'Check The Disk usage', 'check the disk usage'],
+      // A two-word overlap is under the contract's three-word floor: kept, not guessed at.
+      ['free space on data', 'on data and cache', 'free space on data on data and cache'],
+      ['one two three four', 'two three four five', 'one two three four five'],
+      ['', 'first words here', 'first words here'],
+      ['only previous', '', 'only previous'],
+    ];
+    for (const [prev, next, want] of cases) {
+      const got = mergeTranscript(prev, next);
+      assert(got === want, `merge(${JSON.stringify(prev)}, ${JSON.stringify(next)}) = ${JSON.stringify(got)}`);
+    }
+    return `${cases.length} merges · repeated tail stripped once, no word doubled`;
+  });
+  await check('H5', 'voice mode: composer hidden, dock+meter shown, survives every bridge event', async () => {
+    const on = voiceModeChrome(true);
+    const off = voiceModeChrome(false);
+    assert(on.composerVisible === false && on.dockVisible === true && on.meterVisible === true, JSON.stringify(on));
+    assert(off.composerVisible === true && off.dockVisible === false && off.meterVisible === false, JSON.stringify(off));
+    for (const type of ['partial', 'final', 'level', 'end', 'error', 'speakStart', 'speakDone']) {
+      assert(voiceModeSurvives(type), `the mode dropped on ${type}`);
+    }
+    assert(!voiceModeSurvives('exit'), 'the mode control does not leave the mode');
+    return 'composer hidden · dock+meter shown · 7 events survive, exit leaves';
+  });
+  await check('H6', 'voice mode: capture reopens after speakDone, not mid-answer or mid-stream', async () => {
+    const base = {
+      wasSpeaking: true,
+      speaking: false,
+      listening: false,
+      available: true,
+      streaming: false,
+      error: false,
+    };
+    assert(shouldResumeCapture({ ...base, modeActive: true, handsFree: false }), 'the mode did not re-arm');
+    assert(shouldResumeCapture({ ...base, modeActive: false, handsFree: true }), 'hands-free did not re-arm');
+    assert(!shouldResumeCapture({ ...base, modeActive: false, handsFree: false }), 're-armed with neither lever');
+    assert(!shouldResumeCapture({ ...base, modeActive: true, handsFree: true, speaking: true }), 're-armed mid-utterance');
+    assert(!shouldResumeCapture({ ...base, modeActive: true, handsFree: true, wasSpeaking: false }), 're-armed without speakDone');
+    assert(!shouldResumeCapture({ ...base, modeActive: true, handsFree: true, streaming: true }), 're-armed mid-answer');
+    assert(!shouldResumeCapture({ ...base, modeActive: true, handsFree: true, listening: true }), 're-armed over live capture');
+    assert(shouldResumeCapture({ ...base, modeActive: true, handsFree: true, error: true }), 'the mode gave up after a mic error');
+    assert(!shouldResumeCapture({ ...base, modeActive: false, handsFree: true, error: true }), 'hands-free retried through a mic error');
+    return 're-arms in mode/hands-free only, after speakDone, never mid-stream';
+  });
+  await check('L1', 'level meter: >=12 ASCII columns, flat when silent, louder is taller', async () => {
+    const flat = meterFrame([]);
+    assert(flat.length === METER_COLUMNS && METER_COLUMNS >= 12, `columns ${flat.length}`);
+    assert(isFlatFrame(flat), `silent frame is not flat: ${flat}`);
+    assert(/^[_]+$/.test(flat), `silent frame is not the floor glyph: ${flat}`);
+    const loud = meterFrame([...Array(16).keys()].map((i) => 6 + (i % 4)));
+    const quiet = meterFrame([...Array(16).keys()].map((i) => (i % 3 === 0 ? -1 : -2)));
+    assert(loud !== quiet, `loud and quiet frames are identical: ${loud}`);
+    assert(isFlatFrame(quiet), `a quiet room still shimmered: ${quiet}`);
+    assert(!isFlatFrame(loud) && new Set([...loud]).size >= 2, `a loud frame does not move: ${loud}`);
+    assert(levelIndex(LEVEL_MAX_DB) === ASCII_RAMP.length - 1 && levelIndex(LEVEL_MIN_DB) === 0, 'ramp ends');
+    assert(clampLevel(99) === LEVEL_MAX_DB && clampLevel(-99) === LEVEL_MIN_DB, 'clamp bounds');
+    assert(clampLevel(Number.NaN) === LEVEL_MIN_DB, 'NaN is not the floor');
+    assert(meterFrame([10], 12).length === 12, 'a column-count override is ignored');
+    return `16 columns · silent "${flat.slice(0, 6)}…" · loud "${loud}" · quiet flat`;
+  });
+  await check('L2', 'level event: the bridge frame carries db and junk is still dropped', async () => {
+    const ev = normalizeVoiceEvent({ type: 'level', db: 7.5 });
+    assert(ev && ev.type === 'level' && ev.db === 7.5, JSON.stringify(ev));
+    assert(normalizeVoiceEvent({ type: 'level', db: 'loud' })?.db === undefined, 'a non-numeric db was kept');
+    assert(normalizeVoiceEvent({ type: 'level' }) !== null, 'a level frame without db was dropped');
+    assert(normalizeVoiceEvent({ type: 'volume', db: 1 }) === null, 'an unknown event type was accepted');
+    return 'level{db} accepted · bad db dropped · unknown types rejected';
   });
   await check('E1', 'Markdown and JSON exports carry the prompt, the command and its output', async () => {
     const chat = await getChat(approveRun.chatId);
