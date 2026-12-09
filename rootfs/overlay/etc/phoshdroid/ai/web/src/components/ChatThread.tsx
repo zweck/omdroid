@@ -866,22 +866,24 @@ export const ChatThread: React.FC<ChatThreadProps> = ({
     }
   }, [isStreaming, setHoldState]);
 
+  // The answer being read aloud outranks the mic in the strip: with continuous capture the page
+  // is still listening while the reply plays, and "Listening…" would hide what is happening.
   const voiceStrip = voice.error
     ? {
         kind: 'error' as const,
         icon: <AlertTriangle size={13} aria-hidden="true" />,
         text: voice.error,
       }
-    : voice.listening
-      ? { kind: 'listening' as const, icon: null, text: 'Listening…' }
-      : voice.speaking
-        ? {
-            kind: 'speaking' as const,
-            icon: <VolumeX size={13} aria-hidden="true" />,
-            text: voicePrefs.handsFree
-              ? 'Reading the answer aloud · the mic reopens after it'
-              : 'Reading the answer aloud',
-          }
+    : voice.speaking
+      ? {
+          kind: 'speaking' as const,
+          icon: <VolumeX size={13} aria-hidden="true" />,
+          text: voicePrefs.handsFree
+            ? 'Reading the answer aloud · the mic reopens after it'
+            : 'Reading the answer aloud',
+        }
+      : voice.listening
+        ? { kind: 'listening' as const, icon: null, text: 'Listening…' }
         : null;
 
   const chrome = voiceModeChrome(voiceMode);
@@ -891,10 +893,10 @@ export const ChatThread: React.FC<ChatThreadProps> = ({
     ? voice.error
     : holdLabel
       ? holdLabel
-      : voice.listening
-        ? 'Listening…'
-        : voice.speaking
-          ? 'Reading the answer aloud'
+      : voice.speaking
+        ? 'Reading the answer aloud'
+        : voice.listening
+          ? 'Listening…'
           : 'Voice-to-voice · tap speak';
 
   const modelLabel = engineModel || selectedModel || 'no model';
