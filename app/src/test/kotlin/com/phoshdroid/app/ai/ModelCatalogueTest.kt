@@ -198,7 +198,27 @@ class ModelCatalogueTest {
             assertEquals(guest.path, app.path)
             assertEquals(guest.status, app.status)
             assertEquals(guest.licence, app.licence)
+            // The llama.cpp launch fields ARE the engine's `-c`, `-ub` and pager environment: a
+            // divergence here starts llama-server with a different window than the host believes
+            // it configured, and nothing else in either build would notice.
+            assertEquals(guest.backend, app.backend, "backend differs for ${guest.id}")
+            assertEquals(guest.llamaCpp, app.llamaCpp, "llama.cpp launch fields differ for ${guest.id}")
         }
+    }
+
+    @Test
+    fun `the shipped catalogue decides the engine context and the guest copy carries it`() {
+        val appCatalogue = bundledCatalogueFile.inputStream().use(ModelCatalogue::parse)
+        val guestCatalogue = guestOverlayCatalogueFile.inputStream().use(ModelCatalogue::parse)
+        val entry = appCatalogue.byId("qwen4-35b-a3b-iq2xxs-gguf")!!
+        val context = LlamaServerLaunch.build(entry, 41_234, ThreadPlan(4)).args.let { it[it.indexOf("-c") + 1] }
+
+        // `-c` is rendered from the catalogue, never from a constant in the launch builder.
+        assertEquals(entry.llamaCpp!!.context.toString(), context)
+        assertEquals(32768, context.toInt())
+        // The guest engine reads the overlay copy (prefix_state_key.py pins the model from it), so the
+        // value it is launched with must be the value that copy declares.
+        assertEquals(context.toInt(), guestCatalogue.byId(entry.id)!!.llamaCpp!!.context)
     }
 
     @Test

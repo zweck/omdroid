@@ -43,7 +43,7 @@ class InferenceBackendTest {
 
         val spec = qwen4.llamaCpp!!
         assertEquals("Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf", spec.modelFile)
-        assertEquals(4096, spec.context)
+        assertEquals(32768, spec.context)
         assertEquals(8, spec.ubatch)
         assertEquals(MoePagerSpec(pool = 64, bias = 0.005, readers = 4, overlap = true), spec.pager)
         assertEquals(4.5, qwen4.ramGib, 0.0001)

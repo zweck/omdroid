@@ -33,7 +33,7 @@
       "revision": "85a51187d937d87d799be9a10fa30732ee31432c",
       "repo_dir": "UD-IQ2_XXS",
       "model_file": "Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf",
-      "context": 4096,
+      "context": 32768,
       "ubatch": 8,
       "pager": {
         "pool": 64,
