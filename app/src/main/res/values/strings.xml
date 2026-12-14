@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="guest_update_notification">Updating desktop packages. Your previous desktop is preserved.</string>
-    <string name="guest_update_restart">Restart Android once, then open Omdroid to update your desktop. This closes files that other apps may still have open.</string>
+    <string name="guest_update_restart">Restart Android once, then open EDM LLM to update your desktop. This closes files that other apps may still have open.</string>
     <string name="guest_update_retry">The desktop update did not finish. Your previous desktop is preserved. Tap Start again to retry.</string>
-    <string name="error_guest_runtime_update">This desktop needs a dependency update before this version can start. Your desktop files are preserved. The previous Omdroid APK can still use them.</string>
+    <string name="error_guest_runtime_update">This desktop needs a dependency update before this version can start. Your desktop files are preserved. The previous EDM LLM APK can still use them.</string>
     <string name="error_host_runtime_update">Could not update desktop components. Your existing desktop files are preserved.</string>
     <string name="updating_desktop">Updating desktop…</string>
     <string name="guest_update_stage_elapsed">%1$s · %2$s elapsed</string>
@@ -18,7 +18,7 @@
     <string name="guest_update_desktop_files">Installing desktop files</string>
     <string name="guest_update_finishing">Finishing update</string>
     <string name="error_desktop_update">The desktop update could not be installed. Your files are safe. Retry to restore the previous desktop and try again.</string>
-    <string name="app_name">Omdroid</string>
+    <string name="app_name">EDM LLM</string>
     <string name="notification_title">Omarchy desktop is running</string>
     <string name="notification_text">Hyprland session active</string>
     <string name="notification_limits_short">Android may stop desktop apps. Expand for the fix.</string>
@@ -36,10 +36,10 @@
     <string name="error_session_stopped_unexpectedly">The desktop session stopped unexpectedly (exit %1$d).</string>
     <string name="error_desktop_not_started">The desktop did not start (%1$s).</string>
     <string name="action_start_again">Start again</string>
-    <string name="welcome_toast">Swipe from the top for Omarchy. Access Omdroid settings from the notification.</string>
+    <string name="welcome_toast">Swipe from the top for Omarchy. Access EDM LLM settings from the notification.</string>
     <!-- What Settings → Accessibility calls Termux:X11's KeyInterceptor in this app
          (see the service redeclaration in AndroidManifest.xml). -->
-    <string name="key_capture_label">Omdroid keyboard capture</string>
+    <string name="key_capture_label">EDM LLM keyboard capture</string>
 
     <string-array name="ui_scale_entries">
         <item>Auto</item>
@@ -126,141 +126,147 @@
         <item>auto</item>
         <item>off</item>
     </string-array>
-    <string name="share_summary_on_granted">On: ~/Phone is the phone\'s storage, and the Omdroid root is in the Files app</string>
+    <string name="share_summary_on_granted">On: ~/Phone is the phone\'s storage, and the EDM LLM root is in the Files app</string>
     <string name="share_summary_on_no_grant">On, without all-files access: ~/Phone only opens the app\'s own dirs (Android/data and obb do not open)</string>
     <string name="share_summary_off">Off: Omarchy and Android do not see each other\'s files</string>
     <string name="share_summary_auto_no_grant">Auto: off until this app is allowed all-files access, which turns it on</string>
-    <string name="share_root_title">Omdroid</string>
-    <string name="share_root_summary">The Omarchy home inside Omdroid</string>
+    <string name="share_root_title">EDM LLM</string>
+    <string name="share_root_summary">The Omarchy home inside EDM LLM</string>
     <string name="share_new_document">New document</string>
     <string name="android_settings_unavailable">This Android settings page is unavailable</string>
-    <string name="android_rotation_unavailable">Could not change Omdroid rotation</string>
+    <string name="android_rotation_unavailable">Could not change EDM LLM rotation</string>
 
-    <string name="notification_channel_name">Omdroid Service</string>
-    <string name="notification_channel_description">Shows when the Omdroid desktop is running</string>
+    <string name="notification_channel_name">EDM LLM Service</string>
+    <string name="notification_channel_description">Shows when the EDM LLM desktop is running</string>
 
     <!-- Headless agent mode -->
-    <!-- Launcher icon label inside the Omdroid APK (overridden to "Omdroid Agent" in the standalone flavour). -->
-    <string name="tensorfold_launcher_label">Omdroid Agent</string>
-    <string name="tensorfold_label">Omdroid Agent</string>
+    <!-- Launcher icon label inside the EDM LLM APK (overridden to "EDM LLM" in the standalone flavour). -->
+    <string name="tensorfold_launcher_label">EDM LLM</string>
+    <string name="tensorfold_label">EDM LLM</string>
     <!-- Masthead: brand left, mode and live clock right (caps applied in the layout). -->
-    <string name="tf_masthead_brand">Omdroid</string>
-    <string name="tf_masthead_agent">Agent</string>
+    <string name="tf_masthead_brand">EDM LABS</string>
+    <string name="tf_masthead_agent">Агент</string>
     <string name="tf_masthead_clock">%1$s · %2$s</string>
     <string name="tf_status_dot" translatable="false">●</string>
-    <string name="tf_notification_title">Omdroid Agent is running</string>
-    <string name="tf_notification_text">Local inference session active</string>
-    <string name="tf_notification_text_model">Running %1$s</string>
+    <string name="tf_notification_title">EDM LLM запущено</string>
+    <string name="tf_notification_text">Локальная ИИ-сессия активна</string>
+    <string name="tf_notification_text_model">Запущена модель %1$s</string>
     <string name="tf_glyph_start" translatable="false">▶</string>
     <string name="tf_glyph_stop" translatable="false">■</string>
-    <string name="tf_cd_start_session">Start session</string>
-    <string name="tf_cd_stop_session">Stop session</string>
-    <string name="tf_state_starting">Starting</string>
-    <string name="tf_status_stopped">Stopped</string>
-    <string name="tf_status_starting">Starting</string>
-    <string name="tf_status_running">Running</string>
-    <string name="tf_status_error">Error</string>
-    <string name="tf_free_ram">%1$.2f GiB free</string>
-    <string name="tf_engine_line_none">No model selected</string>
-    <string name="tf_action_chat">Open chat</string>
-    <string name="tf_status_in_use">In use</string>
-    <string name="tf_ram_warn_title">Low free RAM</string>
-    <string name="tf_action_start_anyway">Start anyway</string>
-    <string name="tf_models_heading">Models</string>
-    <string name="tf_model_weights">%1$.2f GiB weights · needs at least %2$.2f GiB free RAM</string>
-    <string name="tf_model_weights_paged">%1$.2f GiB on disk · %2$.2f GiB resident with the expert pager · needs at least %3$.2f GiB free RAM</string>
+    <string name="tf_cd_start_session">Запустить сессию</string>
+    <string name="tf_cd_stop_session">Остановить сессию</string>
+    <string name="tf_state_starting">Запуск</string>
+    <string name="tf_status_stopped">Остановлено</string>
+    <string name="tf_status_starting">Запуск</string>
+    <string name="tf_status_running">Работает</string>
+    <string name="tf_status_error">Ошибка</string>
+    <string name="tf_free_ram">Свободно %1$.2f ГБ</string>
+    <string name="tf_engine_line_none">Модель не выбрана</string>
+    <string name="tf_action_chat">Открыть чат</string>
+    <string name="tf_status_in_use">Используется</string>
+    <string name="tf_ram_warn_title">Мало свободной оперативной памяти</string>
+    <string name="tf_action_start_anyway">Всё равно запустить</string>
+    <string name="tf_models_heading">МОДЕЛИ</string>
+    <string name="tf_model_weights">Вес модели: %1$.2f ГБ · требуется не менее %2$.2f ГБ свободной ОЗУ</string>
+    <string name="tf_model_weights_paged">На диске: %1$.2f ГБ · в ОЗУ: %2$.2f ГБ · требуется не менее %3$.2f ГБ свободной ОЗУ</string>
     <string name="tf_model_details">%1$s · %2$s · %3$s</string>
     <string name="tf_model_details_not_installed">%1$s · %2$s · %3$s · %4$s</string>
-    <string name="tf_status_not_installed">Not installed</string>
-    <string name="tf_fallback_to_installed">Previously selected model is not installed; switched to %1$s. Tap Start to launch.</string>
-    <string name="tf_thermal_notice">Sustained local inference warms the device. The session stays active while the screen is off.</string>
-    <string name="tf_progress_extracting_termux">Extracting Termux environment\u2026</string>
-    <string name="tf_progress_extracting_rootfs">Extracting guest image\u2026</string>
-    <string name="tf_progress_applying_update">Updating guest image\u2026</string>
-    <string name="tf_progress_syncing_overlay">Updating guest scripts\u2026</string>
-    <string name="tf_progress_stopping_desktop">Stopping desktop session\u2026</string>
-    <string name="tf_progress_starting_session">Starting Omdroid Agent session\u2026</string>
-    <string name="tf_progress_waiting_engine">Waiting for Omdroid Agent engine to load weights\u2026</string>
-    <string name="tf_progress_waiting_proxy">Waiting for local chat server on 127.0.0.1:8081\u2026</string>
-    <string name="tf_progress_opening_chat">Opening chat\u2026</string>
-    <string name="tf_splash_loading_cd">Loading</string>
-    <string name="tf_error_catalogue">Could not load model catalogue: %1$s</string>
-    <string name="tf_error_no_model">Select a model before starting.</string>
-    <string name="tf_error_extract_bootstrap">Failed to extract Termux environment.</string>
-    <string name="tf_error_extract_rootfs">Failed to extract guest image.</string>
-    <string name="tf_error_exited">Omdroid Agent exited with code %1$d.</string>
-    <string name="tf_error_stopped">Omdroid Agent session stopped unexpectedly.</string>
-    <string name="tf_error_timeout">Omdroid Agent did not become ready within 2 minutes. Check that vulkan_tf and the selected model are installed.</string>
-    <string name="tf_error_webview">Could not load local chat page: %1$s</string>
-    <string name="tf_copy_hint">Tap error details to copy</string>
-    <string name="tf_copied">Copied to clipboard</string>
-    <string name="tf_error_runtime_update">The installed runtime needs an update before Omdroid Agent can start. Existing files have been preserved. Complete the desktop update in Omdroid; standalone Agent upgrades are not supported yet.</string>
+    <string name="tf_status_not_installed">Не скачана</string>
+    <string name="tf_fallback_to_installed">Ранее выбранная модель не скачана. Выбрана %1$s. Нажми «Запустить».</string>
+    <string name="tf_thermal_notice">Длительная работа ИИ нагревает устройство. Сессия остаётся активной при выключенном экране.</string>
+    <string name="tf_progress_extracting_termux">Подготовка среды Termux…</string>
+    <string name="tf_progress_extracting_rootfs">Распаковка системного образа…</string>
+    <string name="tf_progress_applying_update">Обновление системного образа…</string>
+    <string name="tf_progress_syncing_overlay">Обновление компонентов…</string>
+    <string name="tf_progress_stopping_desktop">Остановка сессии…</string>
+    <string name="tf_progress_starting_session">Запуск EDM LLM…</string>
+    <string name="tf_progress_waiting_engine">Ожидание загрузки модели…</string>
+    <string name="tf_progress_waiting_proxy">Запуск локального сервера чата…</string>
+    <string name="tf_progress_opening_chat">Открытие чата…</string>
+    <string name="tf_splash_loading_cd">Загрузка</string>
+    <string name="tf_error_catalogue">Не удалось загрузить список моделей: %1$s</string>
+    <string name="tf_error_no_model">Сначала выбери модель.</string>
+    <string name="tf_error_extract_bootstrap">Не удалось подготовить среду Termux.</string>
+    <string name="tf_error_extract_rootfs">Не удалось распаковать системный образ.</string>
+    <string name="tf_error_exited">EDM LLM завершилось с кодом %1$d.</string>
+    <string name="tf_error_stopped">Сессия EDM LLM неожиданно остановилась.</string>
+    <string name="tf_error_timeout">EDM LLM не запустилось за 2 минуты. Проверь установку движка и выбранную модель.</string>
+    <string name="tf_error_webview">Не удалось открыть локальный чат: %1$s</string>
+    <string name="tf_copy_hint">Нажми на ошибку, чтобы скопировать</string>
+    <string name="tf_copied">Скопировано</string>
+    <string name="tf_error_runtime_update">Для запуска EDM LLM требуется обновить системные компоненты. Твои файлы сохранены. Обнови среду через приложение.</string>
 
     <!-- In-app model downloads -->
-    <string name="tf_download_channel_name">Omdroid Agent Downloads</string>
-    <string name="tf_download_channel_description">Shows progress while downloading Omdroid Agent models</string>
-    <string name="tf_download_notif_title">Downloading %1$s</string>
-    <string name="tf_download_notif_verifying">Verifying %1$s</string>
-    <string name="tf_download_notif_verifying_file">Checking %1$s\u2026</string>
-    <string name="tf_wifi_only">Wi-Fi only</string>
-    <string name="tf_action_download">Download</string>
-    <string name="tf_action_resume">Resume</string>
-    <string name="tf_action_cancel">Cancel</string>
-    <string name="tf_action_delete">Delete</string>
-    <string name="tf_action_discard">Discard</string>
-    <string name="tf_action_download_anyway">Download anyway</string>
-    <string name="tf_action_stop_and_delete">Stop session &amp; delete</string>
-    <string name="tf_status_downloading">Downloading</string>
-    <string name="tf_status_verifying">Verifying</string>
-    <string name="tf_status_resumable">Resumable</string>
-    <string name="tf_download_verifying_detail">Verifying %1$s\u2026 · %2$s</string>
-    <string name="tf_download_resumable_detail">Resumable · %1$s</string>
+    <string name="tf_download_channel_name">Загрузки EDM LLM</string>
+    <string name="tf_download_channel_description">Показывает ход загрузки моделей EDM LLM</string>
+    <string name="tf_download_notif_title">Загрузка %1$s</string>
+    <string name="tf_download_notif_verifying">Проверка %1$s</string>
+    <string name="tf_download_notif_verifying_file">Проверка файла %1$s…</string>
+    <string name="tf_wifi_only">Только Wi-Fi</string>
+    <string name="tf_action_download">Скачать</string>
+    <string name="tf_action_resume">Продолжить</string>
+    <string name="tf_action_cancel">Отмена</string>
+    <string name="tf_action_delete">Удалить</string>
+    <string name="tf_action_discard">Удалить остатки</string>
+    <string name="tf_action_download_anyway">Всё равно скачать</string>
+    <string name="tf_action_stop_and_delete">Остановить сессию и удалить</string>
+    <string name="tf_status_downloading">Загрузка</string>
+    <string name="tf_status_verifying">Проверка</string>
+    <string name="tf_status_resumable">Можно продолжить</string>
+    <string name="tf_download_verifying_detail">Проверка %1$s… · %2$s</string>
+    <string name="tf_download_resumable_detail">Можно продолжить · %1$s</string>
     <string name="tf_download_file_detail">%1$s · %2$s (%3$d/%4$d)</string>
-    <string name="tf_download_confirm_title">Download %1$s?</string>
-    <string name="tf_download_confirm_body">Repository: %1$s\nRevision: %2$s\nLicence: %3$s\nDownload size: %4$s (%5$d files)\nDestination: app model storage (models/agent/%6$s, read-only in guest)</string>
-    <string name="tf_metered_title">Mobile / metered data</string>
-    <string name="tf_delete_confirm_title">Delete %1$s?</string>
-    <string name="tf_delete_confirm_body">Remove %1$s (%2$s) from app model storage on this device? You can download it again later.</string>
-    <string name="tf_delete_running_title">Stop session and delete?</string>
-    <string name="tf_delete_running_body">%1$s\n\nStopping the session will unload the engine and remove %2$s from app model storage.</string>
-    <string name="tf_discard_confirm_title">Discard partial download?</string>
-    <string name="tf_discard_confirm_body">Remove staged files for %1$s (%2$s)? You will start from 0%% next time.</string>
-    <string name="tf_model_installed_toast">%1$s verified and installed</string>
-    <string name="tf_models_migrated_toast">Moved %1$d model(s) (%2$s) to protected app storage</string>
-    <string name="tf_model_deleted_toast">Deleted %1$s</string>
-    <string name="tf_model_stopped_deleted_toast">Stopped session and deleted %1$s</string>
-    <string name="tf_download_delete_failed">Could not delete %1$s: %2$s</string>
-    <string name="tf_model_details_downloadable">%1$s · %2$s · %3$s · %4$s download</string>
+    <string name="tf_download_confirm_title">Скачать %1$s?</string>
+    <string name="tf_download_confirm_body">Репозиторий: %1$s
+Ревизия: %2$s
+Лицензия: %3$s
+Размер: %4$s (%5$d файлов)
+Папка: models/agent/%6$s</string>
+    <string name="tf_metered_title">Мобильный интернет / платная сеть</string>
+    <string name="tf_delete_confirm_title">Удалить %1$s?</string>
+    <string name="tf_delete_confirm_body">Удалить %1$s (%2$s) из хранилища моделей на этом устройстве? Позже её можно скачать снова.</string>
+    <string name="tf_delete_running_title">Остановить сессию и удалить?</string>
+    <string name="tf_delete_running_body">%1$s
+
+Сессия будет остановлена, а модель %2$s удалена из хранилища.</string>
+    <string name="tf_discard_confirm_title">Удалить незавершённую загрузку?</string>
+    <string name="tf_discard_confirm_body">Удалить загруженные части %1$s (%2$s)? При следующей загрузке всё начнётся заново.</string>
+    <string name="tf_model_installed_toast">%1$s проверена и установлена</string>
+    <string name="tf_models_migrated_toast">Перенесено моделей: %1$d (%2$s)</string>
+    <string name="tf_model_deleted_toast">Удалена модель %1$s</string>
+    <string name="tf_model_stopped_deleted_toast">Сессия остановлена, модель %1$s удалена</string>
+    <string name="tf_download_delete_failed">Не удалось удалить %1$s: %2$s</string>
+    <string name="tf_model_details_downloadable">%1$s · %2$s · %3$s · скачать: %4$s</string>
 
     <!-- Native voice output controls -->
-    <string name="tf_voice_heading">Voice</string>
-    <string name="tf_voice_status_checking">Checking</string>
-    <string name="tf_voice_status_unavailable">Unavailable</string>
-    <string name="tf_voice_checking">Checking installed speech engines\u2026</string>
-    <string name="tf_voice_change">Choose \u203A</string>
-    <string name="tf_voice_summary_auto">Auto · %1$s · %2$s</string>
-    <string name="tf_voice_summary_auto_engine_only">Auto · %1$s</string>
+    <string name="tf_voice_heading">Голос</string>
+    <string name="tf_voice_status_checking">Проверка</string>
+    <string name="tf_voice_status_unavailable">Недоступен</string>
+    <string name="tf_voice_checking">Поиск голосовых движков…</string>
+    <string name="tf_voice_change">Выбрать ›</string>
+    <string name="tf_voice_summary_auto">Авто · %1$s · %2$s</string>
+    <string name="tf_voice_summary_auto_engine_only">Авто · %1$s</string>
     <string name="tf_voice_summary_manual">%1$s · %2$s</string>
-    <string name="tf_voice_summary_unavailable">Speech output unavailable on this device</string>
-    <string name="tf_voice_badge_auto">Auto · %1$s</string>
-    <string name="tf_voice_poor_quality_notice">Best installed voice is %1$s quality — open system TTS settings to install or enable a higher-quality engine.</string>
-    <string name="tf_voice_unavailable_notice">No usable speech engine was found. Open system TTS settings to install one.</string>
-    <string name="tf_voice_open_tts_settings">TTS settings</string>
-    <string name="tf_voice_sheet_title">Voice</string>
-    <string name="tf_voice_allow_network">Allow network voices</string>
-    <string name="tf_voice_allow_network_hint">Prefer cloud voices when online</string>
-    <string name="tf_voice_auto_title">Auto</string>
-    <string name="tf_voice_auto_subtitle">Currently: %1$s · %2$s (%3$s)</string>
-    <string name="tf_voice_auto_subtitle_engine">Currently: %1$s (engine default)</string>
-    <string name="tf_voice_auto_subtitle_pending">Picks the best installed voice automatically</string>
-    <string name="tf_voice_engine_header_default">%1$s · system default</string>
-    <string name="tf_voice_engine_loading">Loading voices\u2026</string>
-    <string name="tf_voice_engine_failed">Could not load voices from this engine</string>
-    <string name="tf_voice_engine_no_voices">No selectable voices reported (uses engine default)</string>
-    <string name="tf_voice_active_meta">Active · %1$s</string>
-    <string name="tf_voice_speak_sample">Speak sample</string>
-    <string name="tf_voice_done">Done</string>
-    <string name="tf_voice_log_heading">Voice log</string>
-    <string name="tf_voice_show_all_languages">Show all languages (%1$d)</string>
-    <string name="tf_voice_show_device_language">Show device language only</string>
+    <string name="tf_voice_summary_unavailable">На устройстве нет доступного синтеза речи</string>
+    <string name="tf_voice_badge_auto">Авто · %1$s</string>
+    <string name="tf_voice_poor_quality_notice">Лучший установленный голос: %1$s. Открой настройки синтеза речи, чтобы установить более качественный движок.</string>
+    <string name="tf_voice_unavailable_notice">Голосовой движок не найден. Открой системные настройки синтеза речи.</string>
+    <string name="tf_voice_open_tts_settings">Настройки голоса</string>
+    <string name="tf_voice_sheet_title">Голос</string>
+    <string name="tf_voice_allow_network">Разрешить сетевые голоса</string>
+    <string name="tf_voice_allow_network_hint">Использовать облачные голоса при подключении к интернету</string>
+    <string name="tf_voice_auto_title">Автоматически</string>
+    <string name="tf_voice_auto_subtitle">Сейчас: %1$s · %2$s (%3$s)</string>
+    <string name="tf_voice_auto_subtitle_engine">Сейчас: %1$s (по умолчанию движка)</string>
+    <string name="tf_voice_auto_subtitle_pending">Автоматически выбирает лучший установленный голос</string>
+    <string name="tf_voice_engine_header_default">%1$s · по умолчанию</string>
+    <string name="tf_voice_engine_loading">Загрузка голосов…</string>
+    <string name="tf_voice_engine_failed">Не удалось получить голоса этого движка</string>
+    <string name="tf_voice_engine_no_voices">Нет доступных голосов (используется голос по умолчанию)</string>
+    <string name="tf_voice_active_meta">Активен · %1$s</string>
+    <string name="tf_voice_speak_sample">Прослушать пример</string>
+    <string name="tf_voice_done">Готово</string>
+    <string name="tf_voice_log_heading">Журнал голоса</string>
+    <string name="tf_voice_show_all_languages">Показать все языки (%1$d)</string>
+    <string name="tf_voice_show_device_language">Показывать только язык устройства</string>
 </resources>

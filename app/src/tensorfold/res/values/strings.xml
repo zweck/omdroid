@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Omdroid Agent</string>
-    <string name="tensorfold_launcher_label">Omdroid Agent</string>
-    <string name="notification_channel_name">Omdroid Agent Service</string>
-    <string name="notification_channel_description">Shows when Omdroid Agent is running</string>
-    <string name="share_root_title">Omdroid Agent</string>
-    <string name="share_root_summary">The Linux home inside Omdroid Agent</string>
+    <string name="app_name">EDM LLM</string>
+    <string name="tensorfold_launcher_label">EDM LLM</string>
+    <string name="notification_channel_name">EDM LLM Service</string>
+    <string name="notification_channel_description">Shows when EDM LLM is running</string>
+    <string name="share_root_title">EDM LLM</string>
+    <string name="share_root_summary">The Linux home inside EDM LLM</string>
 </resources>

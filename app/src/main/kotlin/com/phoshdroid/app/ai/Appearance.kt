@@ -36,7 +36,7 @@ object AppearancePreferences {
 
     fun read(context: Context): Appearance =
         Appearance.parse(
-            context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY, null),
+            context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY, Appearance.DARK.stored),
         )
 
     fun write(context: Context, choice: Appearance) {

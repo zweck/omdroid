@@ -1,15 +1,14 @@
-Phoshdroid brings a full postmarketOS desktop (Phosh) to any Android 12+ device,
-without requiring root access.
+EDM LLM is a personal Android application for running language models locally on your device.
 
 Features:
-- One-tap setup — everything bundled in a single APK
-- Full Phosh desktop environment (GNOME-based, touch-friendly)
-- Wayland compositor via embedded Termux:X11
-- Runs on top of proot — no root or bootloader unlock needed
-- Configurable: resolution scaling, DPI, orientation
-- Optional alternative DEs: XFCE4, Sxmo, Plasma Mobile
-- Terminal access for power users
+- Local AI inference without requiring a cloud account
+- Support for compatible GGUF models
+- Model downloads and management
+- Multi-shard model support where supported by the runtime
+- Runtime and device compatibility checks
+- Private, on-device conversations
+- Dark interface branded by EDM LABS
 
-Phoshdroid embeds a minimal Termux environment and uses proot-distro to run
-a real postmarketOS (Alpine Linux-based) filesystem. The Phosh desktop renders
-through a Wayland compositor directly to an Android surface.
+Model compatibility and performance depend on the device hardware, available memory and storage, model format, and inference backend.
+
+EDM LLM is developed as a personal project by EDM LABS.

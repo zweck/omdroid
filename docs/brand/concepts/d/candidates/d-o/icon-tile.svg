@@ -1,6 +1,0 @@
-<!-- Omdroid d-o: the icon tile -->
-<svg xmlns="http://www.w3.org/2000/svg" width="768" height="768" viewBox="0 0 768 768">
-<rect x="0" y="0" width="768" height="768" fill="#F2EFE9"/>
-<path fill="#141413" d="M 244 160 H 524 V 272 H 244 Z M 188 216 H 244 V 552 H 188 Z M 524 216 H 580 V 552 H 524 Z M 244 272 H 300 V 608 H 244 Z M 468 272 H 524 V 608 H 468 Z M 300 496 H 468 V 608 H 300 Z"/>
-<path fill="#B83410" d="M 300 272 H 412 V 384 H 300 Z"/>
-</svg>

@@ -287,6 +287,21 @@
                         app:switchPadding="6dp" />
                 </LinearLayout>
 
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/addModelButton"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="8dp"
+                    android:layout_marginBottom="8dp"
+                    android:fontFamily="@font/jetbrains_mono"
+                    android:letterSpacing="0.04"
+                    android:text="＋ ДОБАВИТЬ СВОЮ МОДЕЛЬ"
+                    android:textAllCaps="false"
+                    android:textSize="11sp"
+                    app:cornerRadius="0dp"
+                    app:strokeColor="@color/tf_outline"
+                    app:strokeWidth="1dp" />
                 <View
                     android:id="@+id/modelsHeaderDivider"
                     android:layout_width="match_parent"

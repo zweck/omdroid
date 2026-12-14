@@ -139,7 +139,7 @@ class ModelDownloadService : Service() {
 
                 val model =
                     try {
-                        assets.open(ModelCatalogue.ASSET_NAME).use(ModelCatalogue::parse).byId(modelId)
+                        ModelCatalogueStore.load(this).byId(modelId)
                     } catch (e: Exception) {
                         android.util.Log.e(TAG, "tensorfold-download: failed to parse catalogue", e)
                         _state.value =

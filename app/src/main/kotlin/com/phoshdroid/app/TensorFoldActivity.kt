@@ -31,6 +31,7 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -67,6 +68,8 @@ import com.phoshdroid.app.ai.DownloadNetworkDecision
 import com.phoshdroid.app.ai.DownloadSpacePlan
 import com.phoshdroid.app.ai.MatrixSplashView
 import com.phoshdroid.app.ai.ModelCatalogue
+import com.phoshdroid.app.ai.ModelCatalogueStore
+import com.phoshdroid.app.ai.HuggingFaceGgufImporter
 import com.phoshdroid.app.ai.resolveNight
 import android.system.Os
 import android.system.OsConstants
@@ -399,6 +402,7 @@ class TensorFoldActivity : AppCompatActivity() {
         openChatButton.setOnClickListener {
             if (engineReady) showChatReady()
         }
+        findViewById<MaterialButton>(R.id.addModelButton).setOnClickListener { showAddModelDialog() }
         wifiOnlySwitch.isChecked = isWifiOnlyEnabled()
         wifiOnlySwitch.setOnCheckedChangeListener { _, isChecked ->
             getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
@@ -565,7 +569,7 @@ class TensorFoldActivity : AppCompatActivity() {
 
     private fun loadCatalogue() {
         try {
-            val loaded = assets.open(ModelCatalogue.ASSET_NAME).use(ModelCatalogue::parse)
+            val loaded = ModelCatalogueStore.load(this)
             // An entry whose backend cannot run on this kernel (the llama.cpp pager on 16 KiB pages) is
             // not offered at all: a picker row that can never start is worse than no row.
             val pageSize = pageSizeBytes()
@@ -587,6 +591,48 @@ class TensorFoldActivity : AppCompatActivity() {
         }
     }
 
+    private fun showAddModelDialog() {
+        val fields = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpToPx(20f), dpToPx(8f), dpToPx(20f), 0) }
+        val nameInput = EditText(this).apply { hint = "Название модели"; isSingleLine = true; setTextColor(palette.onSurface) }
+        val urlInput = EditText(this).apply { hint = "https://huggingface.co/автор/модель"; isSingleLine = true; setTextColor(palette.onSurface) }
+        fields.addView(nameInput); fields.addView(urlInput)
+        val dialog = MaterialAlertDialogBuilder(this).setTitle("Добавить модель")
+            .setMessage("Вставь ссылку на публичный репозиторий Hugging Face с GGUF-файлами.")
+            .setView(fields).setNegativeButton("Отмена", null).setPositiveButton("Применить", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val name = nameInput.text.toString().trim(); val url = urlInput.text.toString().trim()
+                if (name.isBlank()) { nameInput.error = "Введи название модели"; return@setOnClickListener }
+                if (url.isBlank()) { urlInput.error = "Вставь ссылку Hugging Face"; return@setOnClickListener }
+                dialog.dismiss(); inspectHuggingFaceModel(url, name)
+            }
+        }
+        dialog.show()
+    }
+
+    private fun inspectHuggingFaceModel(url: String, name: String) {
+        Toast.makeText(this, "Проверяю репозиторий Hugging Face…", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { HuggingFaceGgufImporter.inspect(url, name) }
+                val options = result.alternatives
+                if (options.size == 1) saveCustomModel(options.first()) else {
+                    val labels = options.map { it.name + " · " + ModelDownloadPlan.formatBytes(it.totalDownloadBytes) }.toTypedArray()
+                    MaterialAlertDialogBuilder(this@TensorFoldActivity).setTitle("Выбери вариант GGUF")
+                        .setItems(labels) { _, which -> saveCustomModel(options[which]) }.setNegativeButton("Отмена", null).show()
+                }
+            } catch (e: Exception) {
+                android.util.Log.e(TAG, "Hugging Face model import failed", e)
+                MaterialAlertDialogBuilder(this@TensorFoldActivity).setTitle("Не удалось добавить модель")
+                    .setMessage(e.message ?: "Проверь ссылку и подключение к интернету.").setPositiveButton("Понятно", null).show()
+            }
+        }
+    }
+
+    private fun saveCustomModel(entry: ModelEntry) {
+        try { ModelCatalogueStore.add(this, entry); loadCatalogue(); Toast.makeText(this, "Модель добавлена: " + entry.name, Toast.LENGTH_LONG).show() }
+        catch (e: Exception) { showDownloadError(e.message ?: "Не удалось сохранить модель") }
+    }
     private fun ensureAgentModelsMigrated(rootfs: File) {
         val outcome =
             try {
@@ -704,7 +750,8 @@ class TensorFoldActivity : AppCompatActivity() {
                 .sortedBy { it.key }
                 .joinToString(",") { "${it.key}:${it.value}" }
         val installedKey = installedModelPaths.sorted().joinToString(",")
-        return "$installedKey|$selectedModelId|$sessionBusy|$phaseKey|$stagedKey"
+        val catalogueKey = catalogue?.models?.joinToString(",") { it.id }.orEmpty()
+        return "$catalogueKey|$installedKey|$selectedModelId|$sessionBusy|$phaseKey|$stagedKey"
     }
 
     private fun renderModelRows(forceRebuild: Boolean = false) {

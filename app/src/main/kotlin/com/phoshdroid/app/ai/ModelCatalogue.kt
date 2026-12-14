@@ -59,9 +59,9 @@ data class ModelEntry(
     /** Readable status label for the picker row. */
     fun statusLabel(): String =
         when (status) {
-            STATUS_VERIFIED_ADRENO_840 -> "Verified on Adreno 840"
-            STATUS_EXPECTED -> "Expected"
-            STATUS_UNTESTED -> "Untested"
+            STATUS_VERIFIED_ADRENO_840 -> "Проверена на Adreno 840"
+            STATUS_EXPECTED -> "Ожидается"
+            STATUS_UNTESTED -> "Не проверена"
             else -> status
         }
 
