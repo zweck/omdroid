@@ -860,10 +860,15 @@ UTF-16-unit deletion; committing unchanged preedit does not type it twice.
 ## 16. Versioned desktop payload
 
 Before syncing guest-overlay or starting any guest process, the launcher reads
-`desktop.properties`, verifies `desktop.bin`, and uses `DesktopUpdate` to install
-the pinned `/usr/share/omarchy` tree. The payload SHA is its identity, recorded in
-`.omdroid-desktop-id`; unchanged payloads are skipped. Home directories, Android
-preferences and the guest package database are not part of the replacement.
+`desktop.properties`, checks free storage against `bytes` + `expanded_bytes` +
+32 MiB (or a 128 MiB floor when those optional size fields are absent) whenever
+an update will actually unpack, verifies `desktop.bin`, and uses `DesktopUpdate`
+to install the pinned `/usr/share/omarchy` tree. The payload SHA is its
+identity, recorded in `.omdroid-desktop-id`; unchanged payloads are skipped.
+Home directories, Android preferences and the guest package database are not
+part of the replacement. Pre-swap failures leave the previous desktop intact
+and show either the exact storage shortfall or a copyable reason with an
+explicit retry control.
 
 A sibling staging directory, previous directory and transaction marker protect
 the directory swap. Until `omarchy-ready` confirms the desktop has drawn, a cold

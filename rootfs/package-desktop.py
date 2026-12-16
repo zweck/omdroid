@@ -96,6 +96,7 @@ def build(cache, output, install_to=None):
         partial = payload.with_suffix(".partial")
         # Stable ordering, ownership, timestamps and gzip header make the
         # payload identity reproducible; any source/patch/bridge change updates it.
+        expanded_bytes = 0
         with partial.open("wb") as raw, gzip.GzipFile(fileobj=raw, filename="", mode="wb", mtime=0) as compressed:
             with tarfile.open(fileobj=compressed, mode="w", format=tarfile.GNU_FORMAT) as archive:
                 for path in sorted(tree.rglob("*")):
@@ -104,13 +105,18 @@ def build(cache, output, install_to=None):
                     info.uname = info.gname = ""
                     info.mtime = lock["source_date_epoch"]
                     if info.isfile():
+                        expanded_bytes += info.size
                         with path.open("rb") as stream:
                             archive.addfile(info, stream)
                     else:
                         archive.addfile(info)
         partial.replace(payload)
+        archive_bytes = payload.stat().st_size
         digest = sha256(payload)
-        manifest = f"format=1\nversion={lock['version']}\ncommit={lock['commit']}\nsha256={digest}\n"
+        manifest = (
+            f"format=1\nversion={lock['version']}\ncommit={lock['commit']}\n"
+            f"sha256={digest}\nbytes={archive_bytes}\nexpanded_bytes={expanded_bytes}\n"
+        )
         (output / "desktop.properties").write_text(manifest)
         if install_to is not None:
             destination = install_to / "usr/share/omarchy"

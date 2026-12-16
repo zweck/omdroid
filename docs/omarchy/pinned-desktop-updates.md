@@ -40,8 +40,18 @@ Never modify the generated assets by hand.
 ## First launch after an APK update
 
 `DesktopUpdate` runs before guest processes start and before `GuestOverlay`.
-It verifies the compressed payload checksum, extracts into a sibling staging
+Before opening or staging the payload, it checks that usable storage covers the
+archive, the unpacked tree and 32 MiB of headroom (using `bytes` and
+`expanded_bytes` from `desktop.properties`, or a 128 MiB floor when absent).
+Already-installed and already-rejected payloads skip that check so a full disk
+does not block booting the existing desktop.
+It then verifies the compressed payload checksum, extracts into a sibling staging
 directory, validates paths and links, and swaps only `/usr/share/omarchy`.
+Cleanup relaxes owner directory permissions without following symlinks so
+read-only directories inside a prior tree do not wedge recovery.
+When a pre-swap failure occurs, the launcher displays either the exact storage
+shortfall or the safe-files message together with a copyable reason and an
+explicit **Start again** button.
 The previous tree and a transaction marker remain until the guest reports a
 drawn desktop. An update requires that marker; a compositor socket alone does
 not confirm a successful update.

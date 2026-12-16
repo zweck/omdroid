@@ -37,6 +37,8 @@ import com.phoshdroid.app.launch.FailedLaunchScreen
 import com.phoshdroid.app.launch.GpuModeRule
 import com.phoshdroid.app.launch.OverlayOta
 import com.phoshdroid.app.launch.DesktopUpdate
+import com.phoshdroid.app.launch.DesktopUpdateError
+import com.phoshdroid.app.launch.DesktopUpdateFailure
 import com.phoshdroid.app.launch.GuestRuntimeAccess
 import com.phoshdroid.app.launch.GuestUpdateService
 import com.phoshdroid.app.launch.guestUpdateProgressText
@@ -578,9 +580,29 @@ class LauncherActivity : AppCompatActivity() {
                 GuestRuntimeAccess.prepareImageOverlays(applicationContext, rootfsDir)
                 installGuestPayload(rootfsDir).also { OverlayOta.maybeAutoCheck(applicationContext) }
             }
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Exception) {
             android.util.Log.e("Phoshdroid", "Desktop update failed", error)
-            showError(getString(R.string.error_desktop_update))
+            when (val failure = DesktopUpdateFailure.classify(error)) {
+                is DesktopUpdateError.InsufficientSpace ->
+                    showError(
+                        getString(
+                            R.string.error_no_space,
+                            formatSize(failure.requiredBytes),
+                            formatSize(failure.availableBytes),
+                        ),
+                        copyable = true,
+                    )
+                is DesktopUpdateError.Failed ->
+                    showError(
+                        getString(R.string.error_desktop_update) +
+                            "\n\n" +
+                            getString(R.string.error_desktop_update_reason, failure.detail),
+                        copyable = true,
+                    )
+            }
+            startAgainButton.visibility = View.VISIBLE
             return false
         }
         val installedDesktop = checkNotNull(desktopUpdate)
@@ -1256,6 +1278,8 @@ class LauncherActivity : AppCompatActivity() {
                 clipboard.setPrimaryClip(ClipData.newPlainText("Omdroid Error", message))
                 Toast.makeText(this, "Copied to clipboard", Toast.LENGTH_SHORT).show()
             }
+        } else {
+            errorText.setOnClickListener(null)
         }
     }
 

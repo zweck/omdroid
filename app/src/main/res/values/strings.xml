@@ -18,6 +18,7 @@
     <string name="guest_update_desktop_files">Installing desktop files</string>
     <string name="guest_update_finishing">Finishing update</string>
     <string name="error_desktop_update">The desktop update could not be installed. Your files are safe. Retry to restore the previous desktop and try again.</string>
+    <string name="error_desktop_update_reason">Reason: %1$s\nTap to copy details.</string>
     <string name="app_name">Omdroid</string>
     <string name="notification_title">Omarchy desktop is running</string>
     <string name="notification_text">Hyprland session active</string>

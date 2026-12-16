@@ -5,13 +5,23 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.nio.file.AccessDeniedException
+import java.nio.file.FileVisitResult
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.PosixFilePermission
 import java.security.MessageDigest
 import java.util.Properties
 import java.util.zip.GZIPInputStream
 
 /** The APK owns /usr/share/omarchy; user files and the package database stay outside it. */
-class DesktopUpdate(private val guestRoot: File) {
+class DesktopUpdate(
+    private val guestRoot: File,
+    private val availableBytes: () -> Long = { File(guestRoot, "usr/share").usableSpace },
+) {
     private val parent = File(guestRoot, "usr/share")
     private val live = File(parent, "omarchy")
     private val stage = File(parent, ".omdroid-desktop-stage")
@@ -20,7 +30,26 @@ class DesktopUpdate(private val guestRoot: File) {
     private val archive = File(parent, ".omdroid-desktop-download")
     private val rejected = File(parent, ".omdroid-desktop-rejected")
 
-    data class Manifest(val sha256: String, val version: String, val commit: String) {
+    /** Raised before staging when free storage is below [requiredBytes] for this payload. */
+    class InsufficientSpaceException(
+        val requiredBytes: Long,
+        val availableBytes: Long,
+    ) : IllegalStateException(
+        "Insufficient storage space for desktop update: need $requiredBytes bytes, have $availableBytes bytes",
+    )
+
+    data class Manifest(
+        val sha256: String,
+        val version: String,
+        val commit: String,
+        val bytes: Long? = null,
+        val expandedBytes: Long? = null,
+    ) {
+        init {
+            require(bytes == null || bytes in 1..MAX_BYTES) { "Invalid desktop archive size" }
+            require(expandedBytes == null || expandedBytes in 1..MAX_BYTES) { "Invalid desktop expanded size" }
+        }
+
         companion object {
             fun read(input: InputStream): Manifest {
                 val values = Properties().apply { load(input) }
@@ -29,7 +58,16 @@ class DesktopUpdate(private val guestRoot: File) {
                 val commit = values.getProperty("commit", "")
                 require(sha.matches(Regex("[0-9a-f]{64}"))) { "Invalid desktop checksum" }
                 require(commit.matches(Regex("[0-9a-f]{40}"))) { "Invalid desktop revision" }
-                return Manifest(sha, values.getProperty("version", ""), commit)
+                val bytes = parseOptionalSize(values, "bytes", "Invalid desktop archive size")
+                val expandedBytes = parseOptionalSize(values, "expanded_bytes", "Invalid desktop expanded size")
+                return Manifest(sha, values.getProperty("version", ""), commit, bytes, expandedBytes)
+            }
+
+            private fun parseOptionalSize(values: Properties, key: String, error: String): Long? {
+                val raw = values.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+                val parsed = raw.toLongOrNull() ?: throw IllegalArgumentException(error)
+                require(parsed in 1..MAX_BYTES) { error }
+                return parsed
             }
         }
     }
@@ -61,6 +99,9 @@ class DesktopUpdate(private val guestRoot: File) {
             "Invalid desktop parent"
         }
         check(live.isDirectory && !Files.isSymbolicLink(live.toPath())) { "Missing managed desktop" }
+        val required = requiredBytes(manifest)
+        val available = availableBytes()
+        if (available < required) throw InsufficientSpaceException(required, available)
         try {
             val digest = MessageDigest.getInstance("SHA-256")
             openPayload().use { input ->
@@ -163,17 +204,46 @@ class DesktopUpdate(private val guestRoot: File) {
     }
 
     private fun remove(file: File) {
-        if (!Files.exists(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) return
+        if (!Files.exists(file.toPath(), NOFOLLOW_LINKS)) return
         // walkFileTree does not follow symlinks (unlike a recursive File walk).
-        Files.walkFileTree(file.toPath(), object : java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
-            override fun visitFile(path: java.nio.file.Path, attrs: java.nio.file.attribute.BasicFileAttributes): java.nio.file.FileVisitResult {
-                Files.delete(path)
-                return java.nio.file.FileVisitResult.CONTINUE
+        Files.walkFileTree(file.toPath(), object : SimpleFileVisitor<Path>() {
+            private fun allowOwnerAccess(path: Path): Boolean {
+                return try {
+                    val modes = Files.getPosixFilePermissions(path, NOFOLLOW_LINKS).toMutableSet()
+                    val changed = modes.addAll(setOf(
+                        PosixFilePermission.OWNER_READ,
+                        PosixFilePermission.OWNER_WRITE,
+                        PosixFilePermission.OWNER_EXECUTE,
+                    ))
+                    if (changed) Files.setPosixFilePermissions(path, modes)
+                    changed
+                } catch (_: UnsupportedOperationException) {
+                    false
+                }
             }
-            override fun postVisitDirectory(path: java.nio.file.Path, error: IOException?): java.nio.file.FileVisitResult {
+
+            override fun preVisitDirectory(path: Path, attrs: BasicFileAttributes): FileVisitResult {
+                allowOwnerAccess(path)
+                return FileVisitResult.CONTINUE
+            }
+
+            override fun visitFileFailed(path: Path, error: IOException): FileVisitResult {
+                if (error !is AccessDeniedException ||
+                    !Files.isDirectory(path, NOFOLLOW_LINKS) || !allowOwnerAccess(path)
+                ) throw error
+                Files.walkFileTree(path, this)
+                return FileVisitResult.CONTINUE
+            }
+
+            override fun visitFile(path: Path, attrs: BasicFileAttributes): FileVisitResult {
+                Files.delete(path)
+                return FileVisitResult.CONTINUE
+            }
+
+            override fun postVisitDirectory(path: Path, error: IOException?): FileVisitResult {
                 if (error != null) throw error
                 Files.delete(path)
-                return java.nio.file.FileVisitResult.CONTINUE
+                return FileVisitResult.CONTINUE
             }
         })
     }
@@ -181,5 +251,17 @@ class DesktopUpdate(private val guestRoot: File) {
     companion object {
         const val ID_FILE = ".omdroid-desktop-id"
         private const val MAX_BYTES = 1024L * 1024 * 1024
+        internal const val SPACE_MARGIN_BYTES = 32L * 1024 * 1024
+        internal const val DEFAULT_REQUIRED_BYTES = 128L * 1024 * 1024
+
+        /** Space required to hold both the downloaded archive and the unpacked staging tree plus headroom. */
+        fun requiredBytes(manifest: Manifest): Long =
+            when {
+                manifest.bytes != null && manifest.expandedBytes != null ->
+                    Math.addExact(Math.addExact(manifest.bytes, manifest.expandedBytes), SPACE_MARGIN_BYTES)
+                manifest.expandedBytes != null ->
+                    Math.addExact(manifest.expandedBytes, SPACE_MARGIN_BYTES * 2)
+                else -> DEFAULT_REQUIRED_BYTES
+            }
     }
 }

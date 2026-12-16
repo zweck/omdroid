@@ -164,6 +164,10 @@ class DesktopUpdateTest {
         assumeTrue(payload.isFile, "Run rootfs/package-desktop.py to build the pinned payload")
         oldDesktop()
         val manifest = File(assets, "desktop.properties").inputStream().use { DesktopUpdate.Manifest.read(it) }
+        assertNotNull(manifest.bytes)
+        assertNotNull(manifest.expandedBytes)
+        assertEquals(payload.length(), manifest.bytes)
+        assertTrue(manifest.expandedBytes!! > 0L)
         val update = DesktopUpdate(root)
         assertTrue(update.install(manifest) { payload.inputStream() })
         assertTrue(File(live, "bin/omarchy").canExecute())
@@ -172,6 +176,99 @@ class DesktopUpdateTest {
         assertTrue(File(live, "shell/Android/AndroidState.qml").isFile)
         assertEquals(manifest.sha256, File(live, DesktopUpdate.ID_FILE).readText().trim())
         update.confirmBoot()
+    }
+
+    @Test fun `fails fast with InsufficientSpaceException before opening payload when storage is low`() {
+        oldDesktop()
+        val bytes = payload()
+        val m = manifest(bytes).copy(bytes = 26L * 1024 * 1024, expandedBytes = 70L * 1024 * 1024)
+        val required = DesktopUpdate.requiredBytes(m)
+        assertEquals((26L + 70L + 32L) * 1024 * 1024, required)
+        val low = required - 1L
+        val error = assertThrows(DesktopUpdate.InsufficientSpaceException::class.java) {
+            DesktopUpdate(root, availableBytes = { low }).install(m) { error("must not open payload when low on space") }
+        }
+        assertEquals(required, error.requiredBytes)
+        assertEquals(low, error.availableBytes)
+        assertEquals("old", File(live, "version").readText())
+        assertFalse(DesktopUpdate(root).isRejected(m))
+        assertFalse(journal.exists())
+        // Once space is available, retrying the same manifest succeeds.
+        assertTrue(DesktopUpdate(root, availableBytes = { required }).install(m) { bytes.inputStream() })
+    }
+
+    @Test fun `uses default space floor when manifest omits size fields`() {
+        oldDesktop()
+        val bytes = payload()
+        val m = manifest(bytes)
+        assertNull(m.bytes)
+        assertNull(m.expandedBytes)
+        assertEquals(DesktopUpdate.DEFAULT_REQUIRED_BYTES, DesktopUpdate.requiredBytes(m))
+        val error = assertThrows(DesktopUpdate.InsufficientSpaceException::class.java) {
+            DesktopUpdate(root, availableBytes = { DesktopUpdate.DEFAULT_REQUIRED_BYTES - 1L })
+                .install(m) { error("must fail before opening payload") }
+        }
+        assertEquals(DesktopUpdate.DEFAULT_REQUIRED_BYTES, error.requiredBytes)
+    }
+
+    @Test fun `already installed or rejected desktop skips the free-space check`() {
+        oldDesktop()
+        val bytes = payload()
+        val m = manifest(bytes)
+        val installed = DesktopUpdate(root)
+        assertTrue(installed.install(m) { bytes.inputStream() })
+        installed.confirmBoot()
+        assertFalse(DesktopUpdate(root, availableBytes = { 0L }).install(m) { error("must skip already installed") })
+
+        val failed = payload { tar ->
+            tar.putArchiveEntry(TarArchiveEntry("other").apply { size = 1 })
+            tar.write(byteArrayOf(2))
+            tar.closeArchiveEntry()
+        }
+        val fm = manifest(failed)
+        DesktopUpdate(root).install(fm) { failed.inputStream() }
+        DesktopUpdate(root).recover()
+        assertFalse(DesktopUpdate(root, availableBytes = { 0L }).install(fm) { error("must skip rejected") })
+    }
+
+    @Test fun `manifest read parses optional archive and expanded sizes and rejects invalid ones`() {
+        val sha = "a".repeat(64)
+        val commit = "b".repeat(40)
+        val withSizes = DesktopUpdate.Manifest.read(
+            "format=1\nversion=4.6.0\ncommit=$commit\nsha256=$sha\nbytes=26000000\nexpanded_bytes=70000000\n".byteInputStream(),
+        )
+        assertEquals(26_000_000L, withSizes.bytes)
+        assertEquals(70_000_000L, withSizes.expandedBytes)
+
+        val withoutSizes = DesktopUpdate.Manifest.read(
+            "format=1\nversion=4.6.0\ncommit=$commit\nsha256=$sha\n".byteInputStream(),
+        )
+        assertNull(withoutSizes.bytes)
+        assertNull(withoutSizes.expandedBytes)
+
+        for (bad in listOf("bytes=0", "bytes=-5", "bytes=abc", "expanded_bytes=0", "expanded_bytes=999999999999")) {
+            assertThrows(IllegalArgumentException::class.java) {
+                DesktopUpdate.Manifest.read("format=1\ncommit=$commit\nsha256=$sha\n$bad\n".byteInputStream())
+            }
+        }
+    }
+
+    @Test fun `cleanup removes read-only directories from previous desktop tree`() {
+        oldDesktop()
+        val readOnlyDir = File(live, "readonly").apply { mkdirs() }
+        val readOnlyFile = File(readOnlyDir, "locked.txt").apply { writeText("locked") }
+        assertTrue(readOnlyFile.setWritable(false))
+        assertTrue(readOnlyDir.setWritable(false))
+        val bytes = payload()
+        val update = DesktopUpdate(root)
+        try {
+            assertTrue(update.install(manifest(bytes)) { bytes.inputStream() })
+            update.confirmBoot()
+            assertFalse(previous.exists())
+        } finally {
+            readOnlyDir.setWritable(true)
+            readOnlyFile.setWritable(true)
+        }
     }
 
     @Test fun `updated desktop waits for a drawn frame instead of accepting a compositor alone`() {
