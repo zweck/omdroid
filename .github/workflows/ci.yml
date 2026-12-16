@@ -27,6 +27,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Committed ELF hash pins
+        run: python3 docs/omarchy/tools/check-elf-pins.py
+
       - name: Install Lua and accessibility bus test dependencies
         run: sudo apt-get update && sudo apt-get install -y lua5.4 at-spi2-core libglib2.0-bin dbus-daemon python3-gi gir1.2-atspi-2.0 libatspi2.0-dev pkg-config
 
