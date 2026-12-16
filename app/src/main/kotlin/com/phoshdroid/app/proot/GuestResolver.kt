@@ -1,7 +1,15 @@
 package com.phoshdroid.app.proot
 
 import android.net.ConnectivityManager
+import java.io.File
+import java.io.FileOutputStream
 import java.net.Inet4Address
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.nio.file.attribute.PosixFilePermissions
 
 /**
  * The resolver configuration the host writes into the guest before every launch.
@@ -65,6 +73,54 @@ object GuestResolver {
         val properties = runCatching { connectivity.getLinkProperties(network) }.getOrNull()
             ?: return emptyList()
         return properties.dnsServers.mapNotNull { (it as? Inet4Address)?.hostAddress }
+    }
+
+    /**
+     * Atomically updates `<guestRoot>/etc/resolv.conf` when the resolved server list changed.
+     *
+     * Refuses to follow a symlink at `etc` or write outside [guestRoot], and replaces an existing
+     * symlink at `etc/resolv.conf` without touching its target. Returns true only when new bytes
+     * were written so duplicate network callbacks cause zero disk churn.
+     */
+    fun syncFile(guestRoot: File, systemDns: List<String>): Boolean {
+        val root = guestRoot.canonicalFile.toPath()
+        val etc = File(guestRoot, "etc")
+        val etcPath = etc.toPath()
+        if (Files.isSymbolicLink(etcPath)) return false
+        if (!etc.isDirectory && !etc.mkdirs()) return false
+        val etcCanonical = etc.canonicalFile.toPath()
+        if (!etcCanonical.startsWith(root)) return false
+
+        val resolv = etcCanonical.resolve("resolv.conf")
+        if (Files.isDirectory(resolv, NOFOLLOW_LINKS)) return false
+
+        val content = resolvConf(systemDns)
+        val expected = content.toByteArray(Charsets.UTF_8)
+        if (Files.isRegularFile(resolv, NOFOLLOW_LINKS)) {
+            val current = runCatching { Files.readAllBytes(resolv) }.getOrNull()
+            if (current != null && current.contentEquals(expected)) return false
+        }
+
+        val temp = Files.createTempFile(etcCanonical, ".resolv.conf-", ".new")
+        try {
+            FileOutputStream(temp.toFile()).use { out ->
+                out.write(expected)
+                out.fd.sync()
+            }
+            try {
+                Files.setPosixFilePermissions(temp, PosixFilePermissions.fromString("rw-r--r--"))
+            } catch (_: UnsupportedOperationException) {
+                temp.toFile().setReadable(true, false)
+            }
+            try {
+                Files.move(temp, resolv, ATOMIC_MOVE, REPLACE_EXISTING)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(temp, resolv, REPLACE_EXISTING)
+            }
+        } finally {
+            Files.deleteIfExists(temp)
+        }
+        return true
     }
 
     /** A dotted-quad IPv4 literal. [java.net.InetAddress] would also resolve names. */

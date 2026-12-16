@@ -7,7 +7,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Environment
 import android.os.FileObserver
@@ -31,7 +30,6 @@ import com.phoshdroid.app.launch.DeviceMemory
 import com.phoshdroid.app.launch.DockStatusReader
 import com.phoshdroid.app.launch.GpuMode
 import com.phoshdroid.app.launch.GpuModeRule
-import com.phoshdroid.app.launch.GuestTimezone
 import com.phoshdroid.app.launch.GuestRuntimeAccess
 import com.phoshdroid.app.launch.MemorySignals
 import com.phoshdroid.app.launch.ProcessLimits
@@ -57,7 +55,6 @@ import java.nio.file.LinkOption
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermissions
 import java.security.SecureRandom
-import java.util.TimeZone
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 
@@ -385,6 +382,7 @@ class ProotService : Service() {
     private var commandBuilder: ProotCommandBuilder? = null
     private var manager: ProotDistroManager? = null
     private var androidControls: AndroidControls? = null
+    private var guestEnvironmentSync: GuestEnvironmentSync? = null
 
     @Volatile private var stopping = false
     @Volatile private var lastMemoryReleaseAtMs: Long? = null
@@ -688,16 +686,11 @@ class ProotService : Service() {
         // again here would run after the guest may already have started writing
         // into XDG_RUNTIME_DIR.
         File(prefixDir, "tmp").mkdirs()
-        writeResolvConf()
-
-        try {
-            GuestTimezone.sync(
-                GuestRuntimeAccess.selectedRoot(this),
-                TimeZone.getDefault().id,
-            )
-        } catch (e: Exception) {
-            android.util.Log.w("ProotService", "Could not sync guest time zone", e)
-        }
+        guestEnvironmentSync?.stop()
+        guestEnvironmentSync =
+            GuestEnvironmentSync(applicationContext, GuestRuntimeAccess.selectedRoot(this)) {
+                android.util.Log.i("ProotService", it)
+            }.also { it.start() }
 
         if (sessionKind == SessionKind.AI) {
             acquireWakeLock()
@@ -1479,6 +1472,8 @@ class ProotService : Service() {
         imeBridge = null
         androidControls?.stop()
         androidControls = null
+        guestEnvironmentSync?.stop()
+        guestEnvironmentSync = null
         nativeAudio?.stop()
         nativeAudio = null
         val processes = mutableListOf<NamedStoppable>()
@@ -1508,24 +1503,6 @@ class ProotService : Service() {
         // monitor threads return on `stopping` / invalidated generation when it exits.
         val processes = detachActiveSession(clearDesktopBootstrap = true)
         coordinator.stop(processes)
-    }
-
-    /**
-     * Android's resolv.conf is not readable from the guest and there is no
-     * NetworkManager inside proot. Write the host network's own resolvers (the VPN's,
-     * when one is up) plus public fallbacks into the rootfs; they honour Android's
-     * per-uid VPN routing. The content rules live in [GuestResolver].
-     */
-    private fun writeResolvConf() {
-        try {
-            val resolv =
-                File(GuestRuntimeAccess.selectedRoot(this), "etc/resolv.conf")
-            resolv.parentFile?.mkdirs()
-            val connectivity = getSystemService(ConnectivityManager::class.java)
-            resolv.writeText(GuestResolver.resolvConf(GuestResolver.systemDns(connectivity)))
-        } catch (e: Exception) {
-            android.util.Log.w("ProotService", "could not write resolv.conf", e)
-        }
     }
 
     private fun buildNotification(): Notification {

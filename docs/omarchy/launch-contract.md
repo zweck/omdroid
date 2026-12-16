@@ -701,19 +701,32 @@ service. The optional desktop Bluetooth widget requests Nearby devices access on
 An Android/OEM restriction on a read leaves that field unknown; a missing settings activity reports
 an error. Stopping the session unregisters the listeners and removes the snapshot.
 
-## 14. Guest time zone (host -> guest)
+## 14. Guest DNS and time zone (host -> guest)
 
-Before starting the broker or desktop, `ProotService` synchronizes the guest's
-`/etc/localtime` with Android's named time zone through `GuestTimezone`. The relative
-symlink points to `../usr/share/zoneinfo/<zoneId>` inside the guest's installed tzdata,
-so the clock, calendar and applications share local time and daylight-saving rules.
-The host replaces the link atomically without writing through an existing link.
-An already-correct link is left unchanged; missing or invalid zone data preserves
-the previous configuration. An I/O failure is logged and does not prevent startup.
+Before starting the broker or guest (desktop or headless agent), `ProotService`
+starts `GuestEnvironmentSync`, which synchronizes both `/etc/resolv.conf` (via
+`GuestResolver.syncFile`) and `/etc/localtime` (via `GuestTimezone.sync`) and
+keeps them updated while the session runs:
 
-A host time-zone change takes effect when the next guest session starts. The guest
-uses its own installed tzdata rules; this does not update that database, change the
-system clock, or start a time daemon. No additional Android permission is needed.
+- **Live DNS.** A default-network callback (`ConnectivityManager.registerDefaultNetworkCallback`,
+  debounced 500 ms on a background thread) rewrites `/etc/resolv.conf` atomically
+  whenever Android's active default network or its `LinkProperties` DNS servers
+  change (Wi-Fi/cellular handoffs, VPN toggles). Unchanged server lists write
+  nothing; glibc detects the replaced file on the next lookup with no session
+  restart. An `etc` symlink escaping the guest root is refused, and a symlink at
+  `etc/resolv.conf` is replaced atomically without touching its target.
+- **Live time zone.** The relative `/etc/localtime` symlink points to
+  `../usr/share/zoneinfo/<zoneId>` inside the guest's installed tzdata, so the
+  clock, calendar and applications share local time and daylight-saving rules.
+  A non-exported `ACTION_TIMEZONE_CHANGED` receiver updates the link atomically
+  when Android's time zone changes mid-session. An already-correct link is left
+  unchanged; missing or invalid zone data preserves the previous configuration.
+  An I/O failure is logged and does not prevent startup.
+
+The guest uses its own installed tzdata rules; this does not update that
+database, change the system clock, or start a time daemon. Both observers are
+unregistered when the session ends or switches. No additional Android permission
+is needed beyond `ACCESS_NETWORK_STATE`.
 
 ### Image-delta updates and root selection
 

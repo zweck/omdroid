@@ -125,9 +125,11 @@ options timeout:1 attempts:3
 options edns0
 ```
 
-`ProotService.writeResolvConf` calls it. The file stays single-writer (the host)
-and is regenerated on every launch, so a network or VPN change is picked up at the
-next session. `1.1.1.1` is deliberately not a fallback: a VPN may intercept it.
+`ProotService` drives it through `GuestEnvironmentSync` (via `GuestResolver.syncFile`).
+The file stays single-writer (the host), is written atomically at session start and
+updated live across Wi-Fi/cellular handoffs and VPN toggles via Android's default-network
+callback (500 ms debounce, zero writes when unchanged). `1.1.1.1` is deliberately not a
+fallback: a VPN may intercept it.
 
 ### 4.2 Guest: mirrorlist and hosts line (APK overlay, no repack)
 
