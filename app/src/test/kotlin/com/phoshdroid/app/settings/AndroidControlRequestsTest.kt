@@ -38,6 +38,17 @@ class AndroidControlRequestsTest {
         assertEquals("rotation", AndroidControlRequests.parse("rotation"))
     }
 
+    @Test fun `torch requests specify an explicit direction and keyboard request is accepted`() {
+        val mailbox = AndroidControlRequests(directory)
+        for (action in listOf("torch-on", "torch-off", "keyboard")) {
+            File(directory, "action.request").writeText("$action\n")
+            assertEquals(listOf(action), mailbox.take())
+            assertTrue(mailbox.take().isEmpty())
+        }
+        assertNull(AndroidControlRequests.parse("torch-toggle"))
+        assertNull(AndroidControlRequests.parse("torch"))
+    }
+
     @Test fun `stale requests are not replayed`() {
         val file = File(directory, "old.request").also { it.writeText("wifi") }
         file.setLastModified(System.currentTimeMillis() - 60_000)

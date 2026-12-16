@@ -10,6 +10,8 @@ import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.database.ContentObserver
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.location.LocationManager
 import android.media.AudioManager
 import android.net.ConnectivityManager
@@ -73,6 +75,8 @@ class AndroidControls(
     @Volatile private var running = false
     private val wifiNetworks = AndroidWifiNetworks(context, directory, main, displayId, ::requestWifiName)
     private val bluetooth = AndroidBluetooth(context, directory, main, displayId)
+    private val torch = AndroidTorchState()
+    private var torchCallbackRegistered = false
     private var scheduled = false
     private var requestObserver: FileObserver? = null
     private var registered = false
@@ -145,6 +149,20 @@ class AndroidControls(
             }
         }
 
+    private val torchCallback =
+        object : CameraManager.TorchCallback() {
+            override fun onTorchModeChanged(
+                cameraId: String,
+                enabled: Boolean,
+            ) {
+                if (torch.onTorchModeChanged(cameraId, enabled)) schedule()
+            }
+
+            override fun onTorchModeUnavailable(cameraId: String) {
+                if (torch.onTorchModeUnavailable(cameraId)) schedule()
+            }
+        }
+
     private val networkCallback =
         object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
@@ -188,6 +206,7 @@ class AndroidControls(
         requestsDirectory.listFiles()?.forEach { it.delete() }
         networks.clear()
         networkKnown = false
+        torch.clear()
         state.clear()
         running = true
         register()
@@ -248,8 +267,35 @@ class AndroidControls(
             }
             context.getSystemService(ConnectivityManager::class.java)
                 ?.registerNetworkCallback(NetworkRequest.Builder().build(), networkCallback)
+            registerTorch()
         } catch (error: Exception) {
             warn("Android controls: could not register the state listeners", error)
+        }
+    }
+
+    private fun registerTorch() {
+        val cameras = context.getSystemService(CameraManager::class.java) ?: return
+        val infos =
+            runCatching {
+                cameras.cameraIdList.mapNotNull { id ->
+                    runCatching {
+                        val chars = cameras.getCameraCharacteristics(id)
+                        TorchCameraInfo(
+                            id = id,
+                            backFacing = chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK,
+                            hasFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true,
+                        )
+                    }.getOrNull()
+                }
+            }.getOrNull() ?: return
+        if (torch.configure(infos) != null) {
+            runCatching {
+                cameras.registerTorchCallback(torchCallback, main)
+                torchCallbackRegistered = true
+            }.onFailure { error ->
+                torch.clear()
+                warn("Android controls: could not watch torch state", error)
+            }
         }
     }
 
@@ -264,6 +310,13 @@ class AndroidControls(
         runCatching {
             context.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkCallback)
         }
+        if (torchCallbackRegistered) {
+            torchCallbackRegistered = false
+            runCatching {
+                context.getSystemService(CameraManager::class.java)?.unregisterTorchCallback(torchCallback)
+            }
+        }
+        torch.clear()
     }
 
     /** Watches the guest's mailbox instead of listing it four times a second. */
@@ -355,6 +408,8 @@ class AndroidControls(
                 },
             "airplaneMode" to field { Settings.Global.getInt(resolver, Settings.Global.AIRPLANE_MODE_ON) == 1 },
             "rotationLocked" to field { rotationLocked() },
+            "torchAvailable" to torch.available,
+            "torchEnabled" to torch.enabled,
             "powerSave" to field { power?.isPowerSaveMode },
             "batteryPercent" to
                 field {
@@ -414,6 +469,14 @@ class AndroidControls(
             setRotationLock(action == "rotation-lock")
             return
         }
+        if (action == "torch-on" || action == "torch-off") {
+            setTorch(action == "torch-on")
+            return
+        }
+        if (action == "keyboard") {
+            MainActivity.showKeyboard()
+            return
+        }
         val intentAction = when (action) {
             "wifi" -> Settings.Panel.ACTION_WIFI
             "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
@@ -459,6 +522,17 @@ class AndroidControls(
             warn("Wi-Fi name access unavailable", error)
             Toast.makeText(context, R.string.android_settings_unavailable, Toast.LENGTH_SHORT).show()
         } finally {
+            schedule()
+        }
+    }
+
+    private fun setTorch(enabled: Boolean) {
+        val cameraId = torch.cameraId ?: return
+        val cameras = context.getSystemService(CameraManager::class.java) ?: return
+        try {
+            cameras.setTorchMode(cameraId, enabled)
+        } catch (error: Exception) {
+            warn("Android torch change refused", error)
             schedule()
         }
     }

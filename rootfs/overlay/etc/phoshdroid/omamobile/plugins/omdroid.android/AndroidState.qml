@@ -21,6 +21,7 @@ Item {
       case "connected": return qsTr("Connected")
       case "displaySettings": return qsTr("Display & brightness settings")
       case "volumeSettings": return qsTr("Android volume")
+      case "showKeyboard": return qsTr("Show")
       default: return qsTr("Android settings")
     }
   }

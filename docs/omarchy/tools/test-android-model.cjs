@@ -153,3 +153,19 @@ for (const invalid of [-1, 101, 33.5, '33', null]) {
   assert.equal(model.fresh(parsed, 'mediaVolume', 2000), false);
 }
 console.log('Android audio state: validated volume/mute/fixed observations and expiry passed');
+
+const torch = read({schema: 2, timestamp: 2000,
+  observed: {torchAvailable: 1000, torchEnabled: 1000},
+  torchAvailable: true, torchEnabled: true});
+assert.equal(torch.torchAvailable, true);
+assert.equal(torch.torchEnabled, true);
+assert.equal(model.fresh(torch, 'torchAvailable', 2000), true);
+assert.equal(model.fresh(torch, 'torchEnabled', 10999), true);
+assert.equal(model.fresh(torch, 'torchEnabled', 11000), false);
+for (const invalid of ['true', 1, null]) {
+  const parsed = read({schema: 2, timestamp: 2000, observed: {torchAvailable: 1000, torchEnabled: 1000},
+    torchAvailable: invalid, torchEnabled: invalid});
+  assert.equal(parsed.torchAvailable, undefined);
+  assert.equal(parsed.torchEnabled, undefined);
+}
+console.log('Android torch state: validated availability/enabled observations and expiry passed');

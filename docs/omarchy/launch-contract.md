@@ -525,6 +525,8 @@ the write at another file. Schema version 2:
 | `bluetoothEnabled` | boolean | - | `Settings.Global.BLUETOOTH_ON`: the OS radio state, not the paired-device list |
 | `airplaneMode` | boolean | - | `Settings.Global.AIRPLANE_MODE_ON` |
 | `rotationLocked` | boolean | - | the auto-rotate switch (`Settings.System.ACCELEROMETER_ROTATION`) is off, or the embedded activity holds a fixed `forceOrientation` preference; both false is false, an unreadable switch or unavailable activity is null |
+| `torchAvailable` | boolean | - | a camera flash LED is available through `CameraManager.TorchCallback` (false when absent or occupied by another app, null before first callback) |
+| `torchEnabled` | boolean | - | Android's torch LED is on (observed through `CameraManager.TorchCallback`, null while unavailable or unknown) |
 | `powerSave` | boolean | - | `PowerManager.isPowerSaveMode` |
 | `batteryPercent` | integer | percent, 0-100 | `level / scale` of the battery broadcast |
 | `charging` | boolean | - | the battery is plugged in |
@@ -554,7 +556,7 @@ file's own watch does the reloading.
 **Requests.** A tap runs `android-control.py`, which renames a unique request into
 `/tmp/omdroid-android/requests/<uuid>.request`. The host watches that directory (`FileObserver`,
 no polling) and accepts only `wifi`, `wifi-name`, `bluetooth`, `display`, `rotation`, `rotation-lock`,
-`rotation-auto`, `volume`, `airplane`, `battery` and `settings`: at most one per event,
+`rotation-auto`, `torch-on`, `torch-off`, `keyboard`, `volume`, `airplane`, `battery` and `settings`: at most one per event,
 never the same action twice inside 500 ms, and any
 other file in the directory is deleted unread. Requests are limited to 32 bytes, expire after 30
 s, are consumed once, are cleared at session start, and are opened without following a link. The
@@ -565,7 +567,18 @@ interface accepts no arbitrary intent, command, argument or URL. It also accepts
 `media-unmute`. These operate only on STREAM_MUSIC using AudioManager. The host
 reads back the actual platform step and publishes it; a refused write does not
 claim success. Volume/mute/device broadcasts trigger reads, with a Settings
-observer and the normal eight-second refresh as fallbacks.
+observer and the normal eight-second refresh as fallbacks. Both the desktop audio
+panel and the mobile quick-settings sheet drive Android's media volume slider
+through `omarchy-proot-audio`, with the mobile sheet falling back to the native
+`volume` button when fixed-volume policy or unavailable state applies.
+
+**Torch and soft keyboard.** `torch-on` and `torch-off` call `CameraManager.setTorchMode`
+on the preferred flash camera (rear camera with flash first, else any camera with flash;
+requires no camera permission on Android 12+). State is observed only through
+`CameraManager.TorchCallback`; a busy camera or refusal leaves the tile on the observed
+state after its two-second confirmation window. `keyboard` calls `MainActivity.showKeyboard()`
+after the quick-settings sheet dismisses itself, honouring the existing hardware-keyboard
+suppression rule.
 
 **Audio output.** ProotService owns one native PulseAudio child, started through
 Android's linker with the bundled AAudio sink and a native protocol listener on
